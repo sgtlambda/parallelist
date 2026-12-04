@@ -5,6 +5,7 @@ import AttentionQueue from './components/AttentionQueue.vue'
 import BranchList from './components/BranchList.vue'
 import CleanupDialog from './components/CleanupDialog.vue'
 import CommandPalette from './components/CommandPalette.vue'
+import ConfirmCloseTerminalDialog from './components/ConfirmCloseTerminalDialog.vue'
 import ConfirmQuitDialog from './components/ConfirmQuitDialog.vue'
 import OutdatedRelayDialog from './components/OutdatedRelayDialog.vue'
 import CreateDialog from './components/CreateDialog.vue'
@@ -17,7 +18,8 @@ import SettingsDialog from './components/SettingsDialog.vue'
 import TaskBox from './components/TaskBox.vue'
 import TasksDialog from './components/TasksDialog.vue'
 import TerminalsDialog from './components/TerminalsDialog.vue'
-import { api, onConfirmQuit, onOpenCreate, onOpenSettings, onOpenTerminals } from './api'
+import { api, onCloseShortcut, onConfirmQuit, onOpenCreate, onOpenSettings, onOpenTerminals } from './api'
+import { closableTerminal, closeFromShortcut } from './closing'
 import { goToNextWaiting, snoozeShown } from './attention'
 import { setHomeDirectory } from './format'
 import { runCreateTargets } from './openIn'
@@ -79,6 +81,11 @@ watchEffect(() => {
   void api
     .setCreateMenu(!onboarding.value && !!projectId.value, !onboarding.value && !!selectedBranch.value)
     .catch(() => {})
+})
+
+// The File menu names what ⌘W closes.
+watchEffect(() => {
+  void api.setCloseMenu(!!closableTerminal.value).catch(() => {})
 })
 
 /** Suppress WebKit's page context menu, which is pure web-app tell — except
@@ -193,6 +200,12 @@ function onKey(event: KeyboardEvent) {
       event.preventDefault()
       void refresh({ fetch: true })
       break
+    // ⌘W: the terminal on screen, as its × does, else the window. From
+    // the File menu too, for when the menu gets the key first.
+    case 'w':
+      event.preventDefault()
+      closeFromShortcut()
+      break
     case 'n':
     case 'N':
       event.preventDefault()
@@ -214,6 +227,7 @@ let stopTerminalSync: (() => void) | null = null
 let stopSettingsMenu: (() => void) | null = null
 let stopCreateMenu: (() => void) | null = null
 let stopTerminalsMenu: (() => void) | null = null
+let stopCloseMenu: (() => void) | null = null
 let stopConfirmQuit: (() => void) | null = null
 let stopScreenSearchSync: (() => void) | null = null
 const quitAsk = ref<{ running: number; waiting: number; persistent: boolean } | null>(null)
@@ -243,6 +257,7 @@ onMounted(async () => {
   stopTerminalsMenu = await onOpenTerminals(() => {
     terminalsOpen.value = true
   })
+  stopCloseMenu = await onCloseShortcut(closeFromShortcut)
   stopConfirmQuit = await onConfirmQuit((running, waiting, persistent) => {
     quitAsk.value = { running, waiting, persistent }
   })
@@ -264,6 +279,7 @@ onUnmounted(() => {
   stopSettingsMenu?.()
   stopCreateMenu?.()
   stopTerminalsMenu?.()
+  stopCloseMenu?.()
   stopConfirmQuit?.()
   stopScreenSearchSync?.()
   stopBackgroundSync()
@@ -338,6 +354,7 @@ onUnmounted(() => {
     />
     <SettingsDialog :open="settingsOpen" @close="settingsOpen = false" />
     <TerminalsDialog :open="terminalsOpen" @close="terminalsOpen = false" />
+    <ConfirmCloseTerminalDialog />
     <ConfirmQuitDialog :ask="quitAsk" @close="quitAsk = null" />
     <OutdatedRelayDialog :build="outdatedRelay" @close="outdatedRelay = null" />
     <TasksDialog @error="state.error = $event" />
