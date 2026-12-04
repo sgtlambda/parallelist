@@ -410,6 +410,15 @@ export function enterTerminal(projectId: string, branch: string, path: string) {
   })
 }
 
+/** Give a terminal still on screen the keyboard back, as a dialog over it
+ *  closes. */
+export function refocusTerminal(path: string) {
+  void nextTick(() => {
+    const s = sessions.get(normalizePath(path))
+    if (s?.el.isConnected && mayTakeFocus()) s.term.focus()
+  })
+}
+
 /** The terminal on screen, if any, and the pane it is shown in: what a
  *  path dragged over the window can be pasted into. */
 export function shownTerminal(): { path: string; pane: DOMRect } | null {

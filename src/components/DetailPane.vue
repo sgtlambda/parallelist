@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { openUrl } from '@tauri-apps/plugin-opener'
-import { computed, ref } from 'vue'
+import { computed, onUnmounted, ref, watchEffect } from 'vue'
 import Icon from './Icon.vue'
 import TerminalMark from './TerminalMark.vue'
 import TerminalPane from './TerminalPane.vue'
@@ -21,9 +21,9 @@ import {
 import { openTargets, project, projectId, selectedBranch, selectedRow, selectedTerminal, state } from '../store'
 import { BRANCH_DELETED_BADGE, REMOVED_BADGE, workspaceBadges } from '../status'
 import { openIn as runTarget, openTaskIn, targetBusy, targetTitle } from '../openIn'
+import { askToCloseTerminal, closableTerminal } from '../closing'
 import {
   FONT_SIZE,
-  closeTerminal,
   fontSize,
   showOverview,
   showTerminal,
@@ -134,6 +134,14 @@ const terminal = computed((): Pick<Workspace, 'path' | 'kind'> | null => {
     (t) => t.status === 'done' && hasCard(t) && normalizePath(t.path ?? '') === path,
   )
   return created ? { path: created.path ?? path, kind: created.mode ?? 'worktree' } : null
+})
+
+// ⌘W closes what the × does.
+watchEffect(() => {
+  closableTerminal.value = terminal.value ? normalizePath(terminal.value.path) : null
+})
+onUnmounted(() => {
+  closableTerminal.value = null
 })
 
 /** The terminal on screen outlived its workspace: it closes once you leave
@@ -309,8 +317,8 @@ async function openPullRequest() {
       <button
         v-if="terminal"
         class="btn ghost small icon"
-        title="Close the terminal — hangs up on its shell"
-        @click="closeTerminal(terminal.path)"
+        title="Close the terminal — hangs up on its shell (⌘W)"
+        @click="askToCloseTerminal(terminal.path)"
       >
         <Icon name="close" />
       </button>

@@ -52,7 +52,7 @@ async function drag(paths: string[], at: { x: number; y: number }, options: { dr
  */
 async function dragOverApp(paths: string[]) {
   await drag(paths, LEFT)
-  backend.handle({ set_create_menu: () => undefined })
+  backend.handle({ set_create_menu: () => undefined, set_close_menu: () => undefined })
   terminals([
     { path: PATH, branch: 'fix/1234-header' },
     { path: '/Users/sandbox/Code/app-b', branch: 'feature/sso-login', ready: true, minutesAgo: 4 },

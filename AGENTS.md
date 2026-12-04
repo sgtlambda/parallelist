@@ -587,6 +587,19 @@ redundant complexity and are not.
     (`keep_view`, `on_screen` in its `Kept`), and the next app to restore
     it hands it to the webview once (`terminal_restored_view`), which
     enters it as ⌘↵ would. A webview reload keeps its own place instead.
+  - **⌘W closes the terminal on screen, as its × does** (`src/closing.ts`),
+    and with none on screen hides the window, as its close button does.
+    Either way the terminal closes at once only if nothing but its shell is
+    in the foreground (`terminal_programs`); with a program there, or when
+    that can't be asked, `ConfirmCloseTerminalDialog` names the program
+    and asks, since closing hangs up on it too. ⌘W is the app's own File
+    menu item (`CLOSE_MENU_ID`), relabelled "Close Terminal" or "Close
+    Window" as the pane changes (`set_close_menu`), in place of the
+    predefined Close Window, which is AppKit's `performClose:`; the Window
+    menu's one is replaced by a plain "Close Window" without the key, or it
+    would claim ⌘W too. What ⌘W closes is what the pane's × would
+    (`closableTerminal`, set by `DetailPane`). `onKey` handles the key as
+    well, as for ⌘N, and over a dialog ⌘W does nothing.
   - **Closing the window hides it** (`on_window_event` in `lib.rs`), and
     the Dock icon shows it again (`RunEvent::Reopen`). It used to destroy
     the window: the shells lived on in the backend, but nothing could make

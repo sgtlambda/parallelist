@@ -68,7 +68,9 @@ disk.
   launch, as they do after a crash or a reinstall. The app then opens on
   the terminal that was on screen when it quit. File › Manage Terminals
   lists every running terminal across projects, with the program in each,
-  to end any number of them at once.
+  to end any number of them at once. `⌘W` closes the terminal on screen,
+  asking first if a program is running in it, and with none on screen hides
+  the window.
 - **The Dock icon** carries the count of terminals waiting for you on its
   badge, and the cursor in it blinks while any is working.
 - **`⌘P` jumps to any branch of any project**, with what's waiting first. A

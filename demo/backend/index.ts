@@ -215,6 +215,9 @@ const handlers: Record<string, Handler> = {
     tasks.setAttention(id, attention),
   // A page has no menu bar to enable anything in.
   set_create_menu: () => {},
+  set_close_menu: () => {},
+  // Nor a window to hide.
+  hide_window: () => {},
   // A page has no app to quit.
   quit_app: () => {},
   relay_outdated: () => null,

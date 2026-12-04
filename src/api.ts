@@ -359,6 +359,11 @@ export const api = {
   /** Enable the File menu's "Add Branch…" and "New Workspace…". */
   setCreateMenu: (addBranch: boolean, newWorkspace: boolean) =>
     invoke<void>('set_create_menu', { addBranch, newWorkspace }),
+  /** Name what the File menu's ⌘W closes: the terminal on screen, or the
+   *  window. */
+  setCloseMenu: (terminal: boolean) => invoke<void>('set_close_menu', { terminal }),
+  /** Hide the window, as its close button does. */
+  hideWindow: () => invoke<void>('hide_window'),
   /** Attach to the workspace's terminal, starting a shell if it has none,
    *  at home on `branch`. An existing one keeps its own home, and replays
    *  its recent output into the channel first. */
@@ -480,6 +485,11 @@ export function onOpenSettings(handler: () => void) {
  *  "New Workspace…" (⌘⇧N) was chosen. */
 export function onOpenCreate(handler: (forSelected: boolean) => void) {
   return listen<boolean>('open-create', (e) => handler(e.payload))
+}
+
+/** The File menu's "Close Terminal" / "Close Window" (⌘W) was chosen. */
+export function onCloseShortcut(handler: () => void) {
+  return listen('close-shortcut', () => handler())
 }
 
 /** The File menu's "Manage Terminals…" was chosen. */

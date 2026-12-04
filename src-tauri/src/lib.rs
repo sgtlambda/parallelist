@@ -1140,12 +1140,34 @@ const ADD_BRANCH_MENU_ID: &str = "add-branch";
 const NEW_WORKSPACE_MENU_ID: &str = "new-workspace";
 const TERMINALS_MENU_ID: &str = "terminals";
 const QUIT_MENU_ID: &str = "quit";
+const CLOSE_MENU_ID: &str = "close";
+const CLOSE_WINDOW_MENU_ID: &str = "close-window";
 
 /// The File menu's two ways into the New workspace dialog, kept so the
 /// webview can enable them as the selection changes.
 struct CreateMenu {
     add_branch: MenuItem<tauri::Wry>,
     new_workspace: MenuItem<tauri::Wry>,
+}
+
+/// The File menu's ⌘W, kept so the webview can name what it closes.
+struct CloseMenu(MenuItem<tauri::Wry>);
+
+/// Put `item` in place of the predefined item of `submenu` whose text
+/// starts with `prefix`, if it has one.
+fn replace_predefined(
+    submenu: &tauri::menu::Submenu<tauri::Wry>,
+    prefix: &str,
+    item: &MenuItem<tauri::Wry>,
+) -> tauri::Result<()> {
+    let at = submenu.items()?.into_iter().position(|item| {
+        matches!(item, MenuItemKind::Predefined(p) if p.text().is_ok_and(|t| t.starts_with(prefix)))
+    });
+    if let Some(at) = at {
+        submenu.remove_at(at)?;
+        submenu.insert(item, at)?;
+    }
+    Ok(())
 }
 
 /// Tauri's stock menu with "Settings…" (⌘,) added to the application menu,
@@ -1155,7 +1177,8 @@ struct CreateMenu {
 /// the same pair as the branch list's "+ Add branch" and a branch's
 /// "+ New workspace"; both start disabled until the webview says otherwise.
 /// Under them, "Manage Terminals…" opens the list of every running terminal,
-/// to end any of them.
+/// to end any of them. ⌘W is ours too, to close the terminal on screen
+/// before the window.
 fn app_menu(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let menu = Menu::default(app)?;
     let items = menu.items()?;
@@ -1208,8 +1231,44 @@ fn app_menu(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
             0,
         )?;
         app.manage(CreateMenu { add_branch, new_workspace });
+        // The predefined Close Window is AppKit's `performClose:`, which
+        // hides the window. ⌘W closes the terminal on screen instead, as the
+        // × in its header does, and the window only when none is
+        // (`closeFromShortcut` in the webview).
+        let close = MenuItem::with_id(app, CLOSE_MENU_ID, "Close Window", true, Some("CmdOrCtrl+W"))?;
+        replace_predefined(file_menu, "Close", &close)?;
+        app.manage(CloseMenu(close));
+    }
+    // The Window menu's own Close Window would claim ⌘W too.
+    let window_menu = items.iter().find_map(|item| match item {
+        MenuItemKind::Submenu(submenu) if submenu.text().ok().as_deref() == Some("Window") => {
+            Some(submenu)
+        }
+        _ => None,
+    });
+    if let Some(window_menu) = window_menu {
+        let close = MenuItem::with_id(app, CLOSE_WINDOW_MENU_ID, "Close Window", true, None::<&str>)?;
+        replace_predefined(window_menu, "Close", &close)?;
     }
     Ok(menu)
+}
+
+/// Name what the File menu's ⌘W closes: the terminal on screen, or the
+/// window.
+#[tauri::command]
+fn set_close_menu(app: tauri::AppHandle, terminal: bool) {
+    if let Some(menu) = app.try_state::<CloseMenu>() {
+        let _ = menu.0.set_text(if terminal { "Close Terminal" } else { "Close Window" });
+    }
+}
+
+/// Hide the window, as its close button does (`on_window_event`): ⌘W with
+/// no terminal on screen.
+#[tauri::command]
+fn hide_window(app: tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.hide();
+    }
 }
 
 /// Enable the File menu's "Add Branch…" (a project is selected) and
@@ -1392,6 +1451,10 @@ pub fn run() {
                 let _ = app.emit("open-create", true);
             } else if event.id() == TERMINALS_MENU_ID {
                 let _ = app.emit("open-terminals", ());
+            } else if event.id() == CLOSE_MENU_ID {
+                let _ = app.emit("close-shortcut", ());
+            } else if event.id() == CLOSE_WINDOW_MENU_ID {
+                hide_window(app.clone());
             } else if event.id() == QUIT_MENU_ID && !ask_before_quitting(app) {
                 app.exit(0);
             }
@@ -1498,6 +1561,8 @@ pub fn run() {
             get_task,
             set_task_attention,
             set_create_menu,
+            set_close_menu,
+            hide_window,
             terminal_open,
             terminal_write,
             terminal_resize,
