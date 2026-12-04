@@ -6,7 +6,7 @@ import { WORKSPACE_LABELS, basename, relativeTime } from '../format'
 import { highlight } from '../fuzzy'
 import { paletteLoading, paletteOpen, refreshPalette, searchPalette, type Result } from '../palette'
 import { goToEntry } from '../attention'
-import { enterShellOf } from '../enterShell'
+import { arrival, enterShellOf } from '../enterShell'
 import {
   MIN_SCREEN_QUERY,
   SCREEN_MODES,
@@ -127,6 +127,7 @@ async function choose(result: Result | undefined) {
     enterTerminal(result.entry.projectId, result.entry.branch.name, result.screen.path)
   } else {
     goToEntry(result.entry)
+    arrival.value = { projectId: result.entry.projectId, branch: result.entry.branch.name }
   }
 }
 

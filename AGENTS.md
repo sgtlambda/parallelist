@@ -763,6 +763,17 @@ redundant complexity and are not.
   user goes to that terminal, the one its queue card would go to
   (`goToEntry` in `src/attention.ts`): it was ranked first for what waits
   there, and landing on the overview meant a second step.
+  **A second ↵ does what ⌘↵ would have done**, because ↵ pressed for ⌘↵
+  was a common slip. Landing on an overview from the palette (`arrival`
+  in `src/enterShell.ts`), the pane focuses the card ⌘↵ would have gone
+  into (`shellTarget`, which `enterShell` itself follows, so the two can't
+  disagree), and ↵ on any workspace card goes into its shell as ⌘↵ does,
+  starting the default terminal target in a new one (`enterWorkspace`). A
+  click on the card still opens a plain shell. With no workspace it is
+  "+ New workspace" that is focused, so making one stays a visible step
+  (the dialog, whose ↵ submits it), unlike ⌘↵. The card's keydown has its
+  default prevented: the terminal takes the keyboard before the keypress,
+  which reached the shell as a stray Return.
 - **Screen search** (`src-tauri/src/screen_search.rs`, `src/screenSearch.ts`)
   lets the palette also find a terminal by what it shows. It is off by
   default (`screenSearch` in the config), because it downloads a model. The

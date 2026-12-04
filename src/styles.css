@@ -1284,6 +1284,11 @@ code,
   text-align: center;
 }
 
+.new-workspace:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 .new-workspace:hover {
   border-color: var(--accent);
   color: var(--accent);

@@ -75,7 +75,9 @@ disk.
   badge, and the cursor in it blinks while any is working.
 - **`⌘P` jumps to any branch of any project**, with what's waiting first. A
   branch with a terminal waiting on you opens on that terminal. `⌘↵` there
-  goes into the branch's shell, as double-clicking it does.
+  goes into the branch's shell, as double-clicking it does. Pressing `↵`
+  twice does the same: the first opens the branch with that workspace
+  focused.
 - **Searching what terminals show**, once it is turned on in Settings: `⌘P`
   also matches each terminal's screen, by its words and by meaning, and puts
   the line that matched under the branch. By default it does so only once

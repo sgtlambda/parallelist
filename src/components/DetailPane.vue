@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { openUrl } from '@tauri-apps/plugin-opener'
-import { computed, onUnmounted, ref, watchEffect } from 'vue'
+import { computed, onUnmounted, ref, watch, watchEffect } from 'vue'
 import Icon from './Icon.vue'
 import TerminalMark from './TerminalMark.vue'
 import TerminalPane from './TerminalPane.vue'
@@ -24,6 +24,7 @@ import { openIn as runTarget, openTaskIn, targetBusy, targetTitle } from '../ope
 import { askToCloseTerminal, closableTerminal } from '../closing'
 import {
   FONT_SIZE,
+  enterTerminal,
   fontSize,
   showOverview,
   showTerminal,
@@ -31,6 +32,7 @@ import {
   zoomTerminals,
 } from '../terminal'
 import { running, terminalMark } from '../terminalState'
+import { arrival, enterWorkspace, shellTarget } from '../enterShell'
 
 const emit = defineEmits<{
   (e: 'create'): void
@@ -168,6 +170,69 @@ function activate(item: (typeof cards.value)[number], event: Event) {
   }
   showTerminal(projectId.value, selectedBranch.value, item.workspace.path)
 }
+
+/** ↵ on a card: into its shell, as ⌘↵ in the palette goes into the
+ *  branch's, the built-in terminal target ticked by default typed into a new
+ *  one (`enterWorkspace`). A create's card goes into its terminal once it is
+ *  set up; a failed one, like a click, opens the log. */
+function enter(item: (typeof cards.value)[number], event: Event) {
+  // Its keydown has its default prevented in the template: the terminal
+  // takes the keyboard before the key's keypress, which would otherwise
+  // reach the shell as a Return, typed into whatever the target starts.
+  const r = row.value
+  const id = projectId.value
+  if (item.workspace && r && !removing(item.removal)) return void enterWorkspace(r, item.workspace)
+  const branch = selectedBranch.value
+  if (item.job?.path && id && branch && item.job.status !== 'failed') {
+    return enterTerminal(id, branch, item.job.path)
+  }
+  activate(item, event)
+}
+
+const body = ref<HTMLElement | null>(null)
+
+/** The card ⌘↵ would go into on this branch, by key, or `create` for the
+ *  New workspace button when there is no workspace to go into. */
+const shellCard = computed(() => {
+  if (!row.value || !projectId.value) return null
+  const target = shellTarget(projectId.value, row.value)
+  if ('path' in target) return normalizePath(target.path)
+  return target.kind === 'create' ? 'create' : null
+})
+
+/**
+ * Arrived from the palette with ↵ (`arrival`): the card ⌘↵ would have gone
+ * into takes the keyboard, so ↵ again goes there too. A palette ↵ that is
+ * meant as ⌘↵ costs one more key instead of a trip back. Waits for the row
+ * when the project is still loading; let go of if the pane shows a terminal
+ * instead, which takes the keyboard itself, or the user has moved on.
+ */
+watch(
+  [arrival, shellCard, terminal, () => cards.value.length],
+  () => {
+    const asked = arrival.value
+    if (!asked) return
+    if (asked.projectId !== projectId.value || asked.branch !== selectedBranch.value || terminal.value) {
+      arrival.value = null
+      return
+    }
+    const key = shellCard.value
+    if (!key) return
+    const el =
+      key === 'create'
+        ? body.value?.querySelector<HTMLElement>('.new-workspace')
+        : [...(body.value?.querySelectorAll<HTMLElement>('.workspace[data-key]') ?? [])].find(
+            (card) => card.dataset.key === key,
+          )
+    if (!el) return
+    arrival.value = null
+    // Not while the keyboard is busy elsewhere: a dialog, or a search typed.
+    if (document.querySelector('.scrim')) return
+    if (document.activeElement?.closest('input, textarea, select, [contenteditable]')) return
+    el.focus({ focusVisible: true } as FocusOptions)
+  },
+  { flush: 'post' },
+)
 
 const reviewLabel: Record<string, string> = {
   APPROVED: 'approved',
@@ -330,7 +395,7 @@ async function openPullRequest() {
 
     <div v-else-if="!title" class="pane-body" />
 
-    <div v-else class="pane-body detail">
+    <div v-else ref="body" class="pane-body detail">
       <div v-if="row" class="card">
         <div class="card-title">Commit</div>
         <div>{{ row.branch.subject || '—' }}</div>
@@ -394,6 +459,7 @@ async function openPullRequest() {
           <div
             v-for="item in cards"
             :key="item.key"
+            :data-key="item.key"
             class="card workspace"
             :class="{
               stale: item.workspace && row?.stale && item.workspace.kind !== 'primary',
@@ -406,7 +472,7 @@ async function openPullRequest() {
             :tabindex="removing(item.removal) ? undefined : 0"
             :title="item.job ? 'Show the full log' : undefined"
             @click="activate(item, $event)"
-            @keydown.enter.self="activate(item, $event)"
+            @keydown.enter.self.prevent="enter(item, $event)"
           >
             <template v-if="item.workspace">
               <div class="row card-head">
