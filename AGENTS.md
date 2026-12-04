@@ -754,6 +754,24 @@ redundant complexity and are not.
   lets the palette also find a terminal by what it shows. It is off by
   default (`screenSearch` in the config), because it downloads a model. The
   details that look like they could be simpler:
+  - **By default it searches only when the branch names don't answer the
+    query** (`screenSearchMode`: `auto`, `on` or `off`, switched with ⌘T in
+    the palette, whose footer shows it; not in Settings, where a row for it
+    read as awkward. `auto` is the default and the palette remembers the
+    last one in the config). Searched on every query, the
+    terminals that mentioned a branch's name pushed that branch down the
+    list while the user was typing it. In `auto` the screens are searched
+    once typing has paused 500 ms (150 ms when `on`), and only while no
+    branch matches every word of the query with each run of it at the start
+    of a word (`wellPlaced` in `src/fuzzy.ts`, the branch picker's rule
+    without its allowance for mid-word runs): `header` in `fix-header`
+    answers it, and `test` in `latest-stats` doesn't. fzy's score couldn't
+    draw that line, since a run inside a word scores almost as high.
+    `searchPalette` decides it and returns it as `screens`, so the palette
+    asks the backend only then, and ignores hits left over from a shorter
+    query once the names answer it. The mode is a string in the config, as
+    `theme` is, so an unknown one reads as `auto` instead of failing the
+    config.
   - **Nothing is indexed in the background.** It runs only while the
     palette has a query of three or more characters, debounced, with one
     search in flight and only the latest query searched after it. Each

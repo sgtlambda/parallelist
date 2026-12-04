@@ -114,6 +114,33 @@ export function fuzzyMatch(query: string, text: string): Match | null {
   return { score: M[n - 1][m - 1] + (n === m ? EXACT : 0), positions }
 }
 
+/** Where a run of matched characters may start without being a substring
+ *  of its own: the start of a word, as `bonusAt` scores them. */
+function startsWord(text: string, j: number): boolean {
+  if (j === 0) return true
+  const prev = text[j - 1]
+  if (!/[a-z0-9]/i.test(prev)) return true
+  return /[a-z]/.test(prev) && /[A-Z]/.test(text[j])
+}
+
+/**
+ * Whether a match reads as meant: every run of matched characters starts a
+ * word, or is at least `midWordRun` long, a substring typed on purpose.
+ * fzy's score alone doesn't say: consecutive characters score high wherever
+ * they are, so `test` scores 0.73 a character in `la·test·-stats`, where a
+ * word typed out at its start scores about 0.95.
+ */
+export function wellPlaced(text: string, positions: number[], midWordRun = Infinity): boolean {
+  for (let k = 0; k < positions.length; k++) {
+    const start = positions[k]
+    if (k > 0 && positions[k - 1] === start - 1) continue
+    let end = k
+    while (end + 1 < positions.length && positions[end + 1] === positions[end] + 1) end++
+    if (!startsWord(text, start) && end - k + 1 < midWordRun) return false
+  }
+  return true
+}
+
 /** `text` cut into runs that did and didn't match, for highlighting. */
 export function highlight(text: string, positions: Iterable<number>): { text: string; hit: boolean }[] {
   const hits = new Set(positions)
