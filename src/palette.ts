@@ -1,9 +1,9 @@
 import { computed, reactive, ref } from 'vue'
 import { api, type BranchInfo, type Overview, type Workspace } from './api'
 import { basename } from './format'
-import { fuzzyMatch } from './fuzzy'
+import { fuzzyMatch, wellPlaced } from './fuzzy'
 import { branchesOf, knownOverview, projectId, state } from './store'
-import { screenHits } from './screenSearch'
+import { screenHits, screenMode } from './screenSearch'
 import { normalizePath } from './tasks'
 import { byTerminalRank, terminalRank, TIER, type TerminalRank, type Tier } from './terminalState'
 import type { ScreenHit } from './api'
@@ -149,21 +149,42 @@ function weighted(score: number): number {
   return score > 0 ? score * SECONDARY_WEIGHT : score
 }
 
+export interface Search {
+  results: Result[]
+  /** Whether terminals are searched for this query, by the mode: always
+   *  while `on`; while `auto`, only when no branch matches it well. */
+  screens: boolean
+}
+
 /**
  * The best `limit` branches for `query`. Each space-separated word must
  * match the branch name, the project name or a workspace directory, so
  * `app header` narrows to project `app`; or else one of its terminals must
  * show something that matches the query (`screenSearch.ts`). Ties go to the
  * terminal active most recently, then the newer commit.
+ *
+ * In `auto` the terminals count only when no branch matches every word as
+ * meant: with each run of it at the start of a word (`wellPlaced`), as
+ * `header` is in `fix-header`, and `fh` too, but `test` isn't in
+ * `latest-stats`. A query a branch name answers is looking for that branch,
+ * and terminals found by it pushed the branch down the list.
  */
-export function searchPalette(query: string, limit: number): Result[] {
+export function searchPalette(query: string, limit: number): Search {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   // The same for every branch of a project, so worked out once per search.
   const projectMatches = new Map<string, ReturnType<typeof fuzzyMatch>>()
-  const screens = screenHits(query)
-  const screenWorth = SCREEN_WEIGHT * words.join('').length
 
-  const results: Result[] = []
+  interface Named {
+    entry: Entry
+    rank: TerminalRank
+    bonus: number
+    /** Null when some word matched nowhere. */
+    score: number | null
+    branchHits: number[]
+    projectHits: number[]
+  }
+  const named: Named[] = []
+  let answered = false
   for (const entry of entries.value) {
     // Here rather than in `entries`, which is cached: activity is read as
     // it stands, so it has to be read on every search.
@@ -174,55 +195,87 @@ export function searchPalette(query: string, limit: number): Result[] {
         : entry.current
           ? CURRENT_PROJECT_BONUS
           : 0
-    let score = bonus
-    let branchHits: number[] = []
-    let projectHits: number[] = []
-    let matched = true
+    let score: number | null = bonus
+    const branchHits: number[] = []
+    const projectHits: number[] = []
+    let allMeant = true
 
     for (const word of words) {
       const inBranch = fuzzyMatch(word, entry.branch.name)
       const key = `${entry.projectId}\0${word}`
       if (!projectMatches.has(key)) projectMatches.set(key, fuzzyMatch(word, entry.projectName))
       const inProject = projectMatches.get(key)!
-      let inFolder: number | null = null
+      let inFolder: { score: number; meant: boolean } | null = null
       for (const w of entry.workspaces) {
-        const m = fuzzyMatch(word, basename(w.path))
-        if (m && (inFolder === null || m.score > inFolder)) inFolder = m.score
+        const name = basename(w.path)
+        const m = fuzzyMatch(word, name)
+        if (m && (inFolder === null || m.score > inFolder.score)) {
+          inFolder = { score: m.score, meant: wellPlaced(name, m.positions) }
+        }
       }
 
       const candidates = [
-        inBranch && { score: inBranch.score, hits: branchHits, positions: inBranch.positions },
+        inBranch && {
+          score: inBranch.score,
+          hits: branchHits,
+          positions: inBranch.positions,
+          meant: wellPlaced(entry.branch.name, inBranch.positions),
+        },
         inProject && {
           score: weighted(inProject.score),
           hits: projectHits,
           positions: inProject.positions,
+          meant: wellPlaced(entry.projectName, inProject.positions),
         },
-        inFolder !== null && { score: weighted(inFolder), hits: null, positions: [] },
+        inFolder && { score: weighted(inFolder.score), hits: null, positions: [], meant: inFolder.meant },
       ].filter((c) => !!c)
       if (!candidates.length) {
-        matched = false
+        score = null
         break
       }
       const best = candidates.reduce((a, b) => (b.score > a.score ? b : a))
       score += best.score
       best.hits?.push(...best.positions)
+      if (!candidates.some((c) => c.meant)) allMeant = false
     }
+    if (score !== null && words.length && allMeant) answered = true
+    named.push({ entry, rank, bonus, score, branchHits, projectHits })
+  }
 
+  const mode = screenMode.value
+  const screens = mode === 'on' || (mode === 'auto' && !answered)
+  const hits = screens ? screenHits(query) : new Map<string, ScreenHit>()
+  const screenWorth = SCREEN_WEIGHT * words.join('').length
+
+  const results: Result[] = []
+  for (const { entry, rank, bonus, score, branchHits, projectHits } of named) {
     let screen: ScreenHit | null = null
     for (const w of entry.workspaces) {
-      const hit = screens.get(normalizePath(w.path))
+      const hit = hits.get(normalizePath(w.path))
       if (hit && (!screen || hit.relevance > screen.relevance)) screen = hit
     }
-    if (!matched) {
+    if (score === null) {
       if (!screen) continue
       // Found by its screen alone: the name's partial match counts for
       // nothing, and highlights nothing.
-      score = bonus
-      branchHits = []
-      projectHits = []
+      results.push({
+        entry,
+        rank,
+        score: bonus + screen.relevance * screenWorth,
+        branchHits: [],
+        projectHits: [],
+        screen,
+      })
+      continue
     }
-    if (screen) score += screen.relevance * screenWorth
-    results.push({ entry, rank, score, branchHits, projectHits, screen })
+    results.push({
+      entry,
+      rank,
+      score: score + (screen ? screen.relevance * screenWorth : 0),
+      branchHits,
+      projectHits,
+      screen,
+    })
   }
 
   results.sort(
@@ -231,5 +284,5 @@ export function searchPalette(query: string, limit: number): Result[] {
       byTerminalRank(a.rank, b.rank) ||
       b.entry.branch.committedAt - a.entry.branch.committedAt,
   )
-  return results.slice(0, limit)
+  return { results: results.slice(0, limit), screens }
 }

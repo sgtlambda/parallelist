@@ -1,6 +1,6 @@
 import { reactive } from 'vue'
 import { api, type Issue } from './api'
-import { fuzzyMatch } from './fuzzy'
+import { fuzzyMatch, wellPlaced } from './fuzzy'
 import type { Row } from './store'
 
 /**
@@ -81,39 +81,15 @@ function words(query: string): string[] {
   return query.toLowerCase().split(/\s+/).filter(Boolean)
 }
 
-/** Where a run of matched characters may start without being a substring
- *  of its own: the start of a word, as `fuzzy.ts` scores them. */
-function startsWord(text: string, j: number): boolean {
-  if (j === 0) return true
-  const prev = text[j - 1]
-  if (!/[a-z0-9]/i.test(prev)) return true
-  return /[a-z]/.test(prev) && /[A-Z]/.test(text[j])
-}
-
-/** A run starting mid-word must be this long to count as meant. */
+/** A run starting mid-word must be this long to count as meant. fzy alone
+ *  accepts any subsequence, and across a few hundred branches and issue
+ *  titles that buried the real hits under scattered ones — `sso` found
+ *  `cla·ss-·o·rder` ahead of the issues about SSO. */
 const MID_WORD_RUN = 3
-
-/**
- * Whether a match reads as meant: every run of matched characters starts a
- * word, or is long enough to be a substring typed on purpose. fzy alone
- * accepts any subsequence, and across a few hundred branches and issue
- * titles that buried the real hits under scattered ones — `sso` found
- * `cla·ss-·o·rder` ahead of the issues about SSO.
- */
-function wellPlaced(text: string, positions: number[]): boolean {
-  for (let k = 0; k < positions.length; k++) {
-    const start = positions[k]
-    if (k > 0 && positions[k - 1] === start - 1) continue
-    let end = k
-    while (end + 1 < positions.length && positions[end + 1] === positions[end] + 1) end++
-    if (!startsWord(text, start) && end - k + 1 < MID_WORD_RUN) return false
-  }
-  return true
-}
 
 function match(word: string, text: string) {
   const m = fuzzyMatch(word, text)
-  return m && wellPlaced(text, m.positions) ? m : null
+  return m && wellPlaced(text, m.positions, MID_WORD_RUN) ? m : null
 }
 
 function matchBranch(row: Row, query: string[]): { score: number; hits: number[] } | null {

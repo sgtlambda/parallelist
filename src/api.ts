@@ -77,6 +77,9 @@ export interface AppConfig {
   screenSearch: boolean
   /** Which model it uses, a `ScreenSearchModel` id. */
   screenSearchModel: string
+  /** When the palette searches the terminals, with `screenSearch` on
+   *  (`ScreenMode`). Any other value reads as `auto`. */
+  screenSearchMode: string
 }
 
 /** A model screen search can use, as Settings offers it. */

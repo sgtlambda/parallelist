@@ -9,7 +9,10 @@ import { goToEntry } from '../attention'
 import { enterShellOf } from '../enterShell'
 import {
   MIN_SCREEN_QUERY,
+  SCREEN_MODES,
+  cycleScreenMode,
   modelNote,
+  screenMode,
   screenSearching,
   screenStatus,
   searchScreens,
@@ -25,15 +28,22 @@ import { useEscape } from '../useEscape'
 const LIMIT = 60
 
 /** Typing pauses this long before the screens are searched. Branch names
- *  are matched on every key; a screen search costs the model a moment. */
-const SCREEN_DEBOUNCE_MS = 150
+ *  are matched on every key; a screen search costs the model a moment. In
+ *  `auto` it waits until the query looks finished, since terminals found
+ *  for half a word were noise in front of the branch being typed. */
+const SCREEN_DEBOUNCE_MS = { on: 150, auto: 500, off: 0 }
+
+const modeDetail = computed(() => SCREEN_MODES.find((m) => m.id === screenMode.value)?.detail)
 
 const query = ref('')
 const index = ref(0)
 const input = ref<HTMLInputElement | null>(null)
 const list = ref<HTMLElement | null>(null)
 
-const results = computed(() => (paletteOpen.value ? searchPalette(query.value, LIMIT) : []))
+const search = computed(() =>
+  paletteOpen.value ? searchPalette(query.value, LIMIT) : { results: [], screens: false },
+)
+const results = computed(() => search.value.results)
 
 /** Whatever had the keyboard before, so dismissing hands it back — typically
  *  a terminal. Not after going to a branch: that is somewhere else. */
@@ -56,34 +66,42 @@ watch(paletteOpen, (open) => {
   void nextTick(() => input.value?.focus())
 })
 
-watch(query, (q) => {
+/** Search the screens for the query once it has been left alone for the
+ *  mode's pause, if the mode wants them for it then. */
+function scheduleScreens(delay: number) {
+  clearTimeout(screenTimer)
+  if (screenMode.value === 'off') return stopScreenSearch()
+  screenTimer = setTimeout(() => {
+    if (search.value.screens) searchScreens(query.value)
+    else stopScreenSearch()
+  }, delay)
+}
+
+watch(query, () => {
   index.value = 0
   list.value?.scrollTo({ top: 0 })
-  clearTimeout(screenTimer)
-  screenTimer = setTimeout(() => searchScreens(q), SCREEN_DEBOUNCE_MS)
+  scheduleScreens(SCREEN_DEBOUNCE_MS[screenMode.value])
 })
+
+// Switched with ⌘T: the query as it stands, at once.
+watch(screenMode, () => paletteOpen.value && scheduleScreens(0))
 
 const screensOn = computed(() => !!state.config?.screenSearch)
 
-/** Whether terminals are searched for this query: on, long enough, and the
- *  model ready. Until then the footer says where the model is. */
-const screensSearched = computed(
-  () =>
-    screensOn.value &&
-    screenStatus.value.state === 'ready' &&
-    query.value.trim().length >= MIN_SCREEN_QUERY,
+/** Whether terminals are searched for this query: by the mode, long enough,
+ *  and the model ready. Until then the footer says where the model is. */
+const screensWanted = computed(
+  () => search.value.screens && screenMode.value !== 'off' && query.value.trim().length >= MIN_SCREEN_QUERY,
 )
 
-const note = computed(() =>
-  screensOn.value && query.value.trim().length >= MIN_SCREEN_QUERY
-    ? modelNote(screenStatus.value)
-    : null,
-)
+const screensSearched = computed(() => screensWanted.value && screenStatus.value.state === 'ready')
+
+const note = computed(() => (screensWanted.value ? modelNote(screenStatus.value) : null))
 
 const busy = computed(
   () =>
     paletteLoading.value ||
-    (screensOn.value && (screenSearching.value || screenStatus.value.state === 'loading')),
+    (screensWanted.value && (screenSearching.value || screenStatus.value.state === 'loading')),
 )
 
 const busyTitle = computed(() => {
@@ -154,6 +172,9 @@ function onKey(event: KeyboardEvent) {
   } else if (event.key === 'Enter') {
     event.preventDefault()
     choose(results.value[index.value])
+  } else if (event.metaKey && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 't') {
+    event.preventDefault()
+    void cycleScreenMode()
   }
 }
 
@@ -173,7 +194,9 @@ function hover(i: number) {
           ref="input"
           v-model="query"
           :placeholder="
-            screensOn ? 'Go to a branch, or find what a terminal shows…' : 'Go to a branch in any project…'
+            screenMode !== 'off'
+              ? 'Go to a branch, or find what a terminal shows…'
+              : 'Go to a branch in any project…'
           "
           spellcheck="false"
           autocomplete="off"
@@ -247,6 +270,15 @@ function hover(i: number) {
         <span v-if="note" class="palette-note truncate" :class="{ err: note.error }" :title="note.text">
           {{ note.text }}
         </span>
+        <button
+          v-if="screensOn"
+          class="palette-mode"
+          :title="modeDetail"
+          @mousedown.prevent
+          @click="cycleScreenMode"
+        >
+          <kbd>⌘T</kbd> search terminals: <span class="palette-mode-value">{{ screenMode }}</span>
+        </button>
       </div>
     </div>
   </div>

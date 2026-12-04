@@ -1,4 +1,4 @@
-import { ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 import {
   api,
   onScreenSearchStatus,
@@ -6,7 +6,7 @@ import {
   type ScreenHit,
   type ScreenSearchStatus,
 } from './api'
-import { state } from './store'
+import { saveConfig, state } from './store'
 import { normalizePath } from './tasks'
 
 /**
@@ -21,7 +21,45 @@ import { normalizePath } from './tasks'
  * typing costs two searches, not one per key. The model's worker starting
  * up, or a model finishing its download, searches the query again, since
  * what came back before was literal only.
+ *
+ * With the setting on, the palette's mode (⌘T there) says when terminals
+ * are searched: `auto` only once typing has paused and no branch matches
+ * the query well (`searchPalette`), `on` for every query, `off` never.
+ * Terminals found for a query that a branch name already answers were
+ * mostly in the way of the branch.
  */
+
+export type ScreenMode = 'auto' | 'on' | 'off'
+
+/** In the order ⌘T goes through them. */
+export const SCREEN_MODES: { id: ScreenMode; detail: string }[] = [
+  {
+    id: 'auto',
+    detail: 'Terminals are searched once typing pauses, when no branch name matches the query',
+  },
+  { id: 'on', detail: 'Terminals are searched for every query' },
+  { id: 'off', detail: 'Terminals are not searched' },
+]
+
+const MODES = SCREEN_MODES.map((m) => m.id)
+
+/** The palette's mode, `off` while the setting is. */
+export const screenMode = computed<ScreenMode>(() => {
+  const config = state.config
+  if (!config?.screenSearch) return 'off'
+  return MODES.includes(config.screenSearchMode as ScreenMode)
+    ? (config.screenSearchMode as ScreenMode)
+    : 'auto'
+})
+
+/** ⌘T in the palette: auto, on, off, and round again. Saved, so the palette
+ *  opens the way it was left. */
+export async function cycleScreenMode() {
+  const config = state.config
+  if (!config?.screenSearch) return
+  const next = MODES[(MODES.indexOf(screenMode.value) + 1) % MODES.length]
+  await saveConfig({ ...JSON.parse(JSON.stringify(config)), screenSearchMode: next })
+}
 
 /** Where the model is, when that is worth saying: being downloaded or
  *  started, or failed and why. Null while it is off, idle or ready. */
@@ -74,7 +112,7 @@ export async function startScreenSearchSync(): Promise<() => void> {
 /** Search the screens for `query`, as the palette's query changes. */
 export function searchScreens(query: string) {
   const q = query.trim()
-  if (!state.config?.screenSearch || q.length < MIN_SCREEN_QUERY) {
+  if (screenMode.value === 'off' || q.length < MIN_SCREEN_QUERY) {
     wanted = null
     screenFound.value = null
     return

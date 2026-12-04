@@ -2919,6 +2919,27 @@ p.set-overridden,
   color: var(--red);
 }
 
+/* Screen search's mode, ⌘T. At the right end, after the model's note. */
+.palette-mode {
+  flex: none;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: default;
+}
+
+.palette-note + .palette-mode {
+  margin-left: 0;
+}
+
+.palette-mode:hover,
+.palette-mode-value {
+  color: var(--text-dim);
+}
+
 .palette-footer kbd {
   font: inherit;
   margin-right: 3px;

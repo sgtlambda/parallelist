@@ -316,6 +316,7 @@ export const config: AppConfig = {
   theme: 'graphite',
   screenSearch: false,
   screenSearchModel: 'minilm-l6',
+  screenSearchMode: 'auto',
 }
 
 /** What the frontend receives is always a copy, so its reactive proxies never

@@ -78,9 +78,12 @@ disk.
   goes into the branch's shell, as double-clicking it does.
 - **Searching what terminals show**, once it is turned on in Settings: `⌘P`
   also matches each terminal's screen, by its words and by meaning, and puts
-  the line that matched under the branch. The model runs on your machine. It
-  comes in three sizes (a 90 to 440 MB download), and runs only while you
-  search and for a few minutes after.
+  the line that matched under the branch. By default it does so only once
+  you stop typing and no branch name matches what you typed, so a branch
+  you are typing the name of isn't pushed down by terminals that mention
+  it. `⌘T` in the palette switches between that (auto), on and off. The
+  model runs on your machine. It comes in three sizes (a 90 to 440 MB
+  download), and runs only while you search and for a few minutes after.
 - **A folder dropped on the window** goes to the branch it holds, or is
   added as a project. A worktree of a clone that isn't a project yet brings
   in the clone. Dropped on a terminal, a file or folder is pasted there as

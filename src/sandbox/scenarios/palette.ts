@@ -16,10 +16,13 @@ const search = `${WS}/app-search`
 async function open(
   query: string,
   found: (query: string) => ScreenFound['hits'],
-  screenSearch = true,
-  status: ScreenSearchStatus = { state: 'ready', model: 'minilm-l6' },
+  {
+    screenSearch = true,
+    screenSearchMode = 'auto',
+    status = { state: 'ready', model: 'minilm-l6' },
+  }: { screenSearch?: boolean; screenSearchMode?: string; status?: ScreenSearchStatus } = {},
 ) {
-  await boot({ config: config({ screenSearch }) })
+  await boot({ config: config({ screenSearch, screenSearchMode }) })
   backend.handle({
     screen_search: ({ query }: { query: string }): ScreenFound => ({
       query: query.trim(),
@@ -72,18 +75,62 @@ export default defineGroup('Palette', [
   {
     id: 'mixed',
     title: 'Names and screens together',
-    note: '"header" matches a branch name and what another terminal shows; the name match keeps its highlight.',
+    note: 'Mode on: "header" matches a branch name and what another terminal shows; the name match keeps its highlight.',
     component: CommandPalette,
     setup: () =>
-      open('header', () => [
+      open(
+        'header',
+        () => [
+          {
+            path: search,
+            relevance: 1,
+            matchedBy: 'text',
+            snippet: '5:12:01 PM [vite] hmr update /src/components/Header.vue',
+            marks: [[45, 51]],
+          },
+        ],
+        { screenSearchMode: 'on' },
+      ),
+  },
+  {
+    id: 'auto-answered',
+    title: 'Auto, a branch name answers it',
+    note: '"header" is a word of fix-header, so the terminals are not searched. ⌘T switches to on.',
+    component: CommandPalette,
+    setup: () =>
+      open('header', () => {
+        throw new Error('screen_search must not be called when a branch name answers the query')
+      }),
+  },
+  {
+    id: 'auto-loose',
+    title: 'Auto, a branch name matches only loosely',
+    note: '"eader" is in fix-header only mid-word, so the terminals are searched once typing pauses.',
+    component: CommandPalette,
+    setup: () =>
+      open('eader', () => [
         {
           path: search,
-          relevance: 1,
+          relevance: 0.8,
           matchedBy: 'text',
           snippet: '5:12:01 PM [vite] hmr update /src/components/Header.vue',
-          marks: [[45, 51]],
+          marks: [[46, 51]],
         },
       ]),
+  },
+  {
+    id: 'mode-off',
+    title: 'Mode off',
+    note: 'Screen search is set up, but ⌘T has turned it off: the footer says so and the backend is never asked.',
+    component: CommandPalette,
+    setup: () =>
+      open(
+        'stripe webhook',
+        () => {
+          throw new Error('screen_search must not be called while off')
+        },
+        { screenSearchMode: 'off' },
+      ),
   },
   {
     id: 'synonym',
@@ -107,11 +154,8 @@ export default defineGroup('Palette', [
     note: 'No terminal is searched until the model is ready; the footer says how far it has got.',
     component: CommandPalette,
     setup: () =>
-      open('stripe webhook', () => [], true, {
-        state: 'loading',
-        model: 'minilm-l6',
-        downloaded: 38_000_000,
-        size: 90_000_000,
+      open('stripe webhook', () => [], {
+        status: { state: 'loading', model: 'minilm-l6', downloaded: 38_000_000, size: 90_000_000 },
       }),
   },
   {
@@ -119,20 +163,22 @@ export default defineGroup('Palette', [
     title: 'Its model failed to start',
     component: CommandPalette,
     setup: () =>
-      open('stripe webhook', () => [], true, {
-        state: 'failed',
-        model: 'minilm-l6',
-        error: 'Failed to retrieve model.onnx: network unreachable',
+      open('stripe webhook', () => [], {
+        status: {
+          state: 'failed',
+          model: 'minilm-l6',
+          error: 'Failed to retrieve model.onnx: network unreachable',
+        },
       }),
   },
   {
     id: 'off',
-    title: 'Screen search off',
+    title: 'Screen search off in Settings',
     note: 'As before: branch names only, and the backend is never asked.',
     component: CommandPalette,
     setup: () =>
       open('stripe webhook', () => {
         throw new Error('screen_search must not be called while off')
-      }, false),
+      }, { screenSearch: false }),
   },
 ])

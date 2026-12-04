@@ -69,6 +69,7 @@ export const config = (overrides: Partial<AppConfig> = {}): AppConfig => ({
   theme: 'graphite',
   screenSearch: false,
   screenSearchModel: 'minilm-l6',
+  screenSearchMode: 'auto',
   ...overrides,
 })
 

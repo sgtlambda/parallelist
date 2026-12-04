@@ -167,10 +167,21 @@ pub struct AppConfig {
     /// Which model it uses, by `screen_search::Model::id`.
     #[serde(default = "default_screen_search_model")]
     pub screen_search_model: String,
+    /// When the palette searches the terminals, with `screen_search` on:
+    /// `auto` (only once typing pauses and no branch matches the query
+    /// well), `on` (always) or `off`. Switched from the palette with ⌘T. A
+    /// string, as `theme` is: a value the frontend doesn't know reads as
+    /// `auto` there, rather than failing the whole config here.
+    #[serde(default = "default_screen_search_mode")]
+    pub screen_search_mode: String,
 }
 
 pub fn default_theme() -> String {
     "graphite".into()
+}
+
+fn default_screen_search_mode() -> String {
+    "auto".into()
 }
 
 fn default_screen_search_model() -> String {
@@ -217,6 +228,7 @@ impl Default for AppConfig {
             theme: default_theme(),
             screen_search: false,
             screen_search_model: default_screen_search_model(),
+            screen_search_mode: default_screen_search_mode(),
         }
     }
 }
