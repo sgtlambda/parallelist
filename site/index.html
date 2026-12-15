@@ -55,7 +55,16 @@
   a:visited { color: var(--visited); }
   code, pre, kbd { font: inherit; }
   p code, dd code { white-space: nowrap; padding: 0 3px; background: var(--pre); }
-  kbd { padding: 0 3px; border: 1px solid var(--rule); border-radius: 3px; }
+  /* Menlo has no ⌘ or ⇧, and their fallback sat smaller and off the baseline
+     next to its letters, so keys use the system font. The right padding is
+     short by the trailing letter-spacing. */
+  kbd {
+    font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+    letter-spacing: 0.12em;
+    padding: 0 2px 0 4px;
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+  }
   hr { border: 0; border-top: 1px solid var(--rule); margin: 32px 0; }
 
   .masthead { display: flex; align-items: center; gap: 16px; }
