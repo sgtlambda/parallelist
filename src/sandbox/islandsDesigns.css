@@ -1,0 +1,120 @@
+/*
+ * Other ways of laying the window out as islands, to look at in the
+ * sandbox. The frame with two islands on it was chosen and is the app's own
+ * style now; these are the two it was chosen over, kept for comparison.
+ * Each is a class on the root element (`islands-<name>`, set by
+ * `scenarios/islandsDesigns.ts`) and restyles the window the app already
+ * renders, starting from the chosen look; none of them touches a
+ * component. Only the sandbox loads this file.
+ */
+
+/* ---------- b. a toolbar on the frame, three islands ----------
+   The top 44px is frame across the whole window: the traffic lights and
+   gear, the search field and the detail pane's header sit on it, as an
+   IDE's main toolbar does. Under it every column is an island, the sidebar
+   included, from the list's tabs and the terminal down. The search field,
+   no longer the top of its island, gets a filled field of its own. */
+:root.islands-b .titlebar {
+  top: 0;
+}
+
+:root.islands-b .sidebar {
+  padding-top: calc(var(--titlebar-h) + var(--build-h));
+}
+
+:root.islands-b .pane.island {
+  margin: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+:root.islands-b .pane-header {
+  border-bottom: 0;
+}
+
+:root.islands-b .pane-header.search {
+  padding: 7px calc(var(--island-gap) / 2);
+}
+
+:root.islands-b .pane-header.search input[type='search'] {
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  padding-left: 10px;
+}
+
+:root.islands-b .pane-header.search .btn {
+  right: calc(var(--island-gap) / 2 + 4px);
+}
+
+:root.islands-b .pane-header.search .btn.clear {
+  right: calc(var(--island-gap) / 2 + 32px);
+}
+
+/* What comes after the header is the island, edge to edge: the first part
+   rounds its top corners, the last its bottom ones. A part in between keeps
+   its own rules. */
+:root.islands-b .app > .pane > :not(.pane-header) {
+  margin-inline: calc(var(--island-gap) / 2);
+  background: var(--bg);
+}
+
+:root.islands-b .app > .sidebar > :not(.pane-header) {
+  margin-left: calc(var(--island-gap) + var(--window-edge));
+}
+
+:root.islands-b .app > .island + .island > :not(.pane-header) {
+  margin-right: calc(var(--island-gap) + var(--window-edge));
+}
+
+:root.islands-b .app > .pane > .pane-header + *,
+:root.islands-b .app > .sidebar > :first-child {
+  border-top-left-radius: var(--island-radius);
+  border-top-right-radius: var(--island-radius);
+}
+
+:root.islands-b .app > .pane > :last-child {
+  border-bottom-left-radius: var(--island-radius);
+  border-bottom-right-radius: var(--island-radius);
+}
+
+/* The sidebar island is a step off the others. */
+:root.islands-b .app > .sidebar > * {
+  background: color-mix(in srgb, var(--text) 2%, var(--bg));
+}
+
+:root.islands-b .project-item {
+  width: calc(100% - 16px);
+  margin: 1px 8px;
+}
+
+/* ---------- c. one island for the work ----------
+   Projects and branches are the frame, one surface with a hairline
+   between them, and only the detail pane, the overview or the terminal, is
+   an island: a larger radius and a soft shadow, so the thing being worked
+   on is the one thing raised. */
+:root.islands-c .app > .sidebar + .island {
+  margin: 0;
+  border-radius: 0;
+  background: transparent;
+  border-left: 1px solid var(--border-soft);
+}
+
+/* The detail pane's header, a gap down from the top, is a line lower than
+   the list's would be; the list's header comes down to meet it. */
+:root.islands-c .app > .sidebar + .island .pane-header {
+  height: calc(44px + var(--island-gap));
+  padding-top: var(--island-gap);
+}
+
+:root.islands-c .app > .island + .island {
+  --island-radius: 12px;
+  margin-left: 0;
+  box-shadow:
+    0 0 0 0.5px var(--border),
+    0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+:root.islands-c .project-item {
+  width: calc(100% - 16px);
+  margin: 1px 8px;
+}

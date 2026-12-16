@@ -92,6 +92,8 @@ const stepped = choosing.value
   justify-content: center;
   grid-column: 1 / -1;
   grid-row: 1;
+  /* The whole window, with no islands on the frame to set it apart from. */
+  background: var(--bg);
 }
 
 .welcome {

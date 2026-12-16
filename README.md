@@ -145,8 +145,8 @@ Settings are edited in the app and stored in
 project can commit a `.parallelist.json` at its root to override `baseBranch`,
 `pathTemplate`, `setupSteps` and `openTargets`.
 
-Settings › General has five colour themes: Graphite, Sand, Moss, Tide and
-Plum. Each has a light and a dark palette, and the system appearance picks
+Settings › General has ten colour themes: Graphite, Sand, Moss, Tide,
+Plum, Slate, Ink, Cocoa, Olive and Rose. Each has a light and a dark palette, and the system appearance picks
 between them. The marks stay orange and blue in all of them.
 
 The screen search model is downloaded to

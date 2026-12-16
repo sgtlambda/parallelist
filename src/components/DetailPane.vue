@@ -329,7 +329,7 @@ async function openPullRequest() {
 </script>
 
 <template>
-  <section class="pane">
+  <section class="pane island">
     <div class="pane-header" data-tauri-drag-region="deep">
       <button
         v-if="terminal"

@@ -96,10 +96,12 @@ function theme(): ITheme {
   const css = getComputedStyle(document.documentElement)
   const v = (name: string) => css.getPropertyValue(name).trim()
   const base: ITheme = {
-    background: v('--bg-raised'),
+    // The island's own colour, so the terminal is the island rather than a
+    // panel set into it.
+    background: v('--bg'),
     foreground: v('--text'),
     cursor: v('--text'),
-    cursorAccent: v('--bg-raised'),
+    cursorAccent: v('--bg'),
   }
   return dark.matches
     ? {

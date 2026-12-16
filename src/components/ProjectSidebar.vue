@@ -5,7 +5,6 @@ import { ref } from 'vue'
 import TerminalMark from './TerminalMark.vue'
 import { popupMenu, type MenuItem } from '../menu'
 import {
-  addProject,
   dropCached,
   loadConfig,
   refresh,
@@ -120,11 +119,9 @@ async function onMenuSelect(id: string, action: string) {
 <template>
   <!-- The whole column moves the window, like a Finder sidebar. Tauri's
        "deep" region never claims clickable elements, so the project rows —
-       buttons — still select on click and reorder on drag, and so do the
-       footer buttons. -->
+       buttons — still select on click and reorder on drag. -->
   <aside class="pane sidebar" data-tauri-drag-region="deep">
     <div class="pane-body">
-      <div class="section-title">Projects</div>
       <!-- A div, not a <button>, for the reason the queue's cards are: WebKit
            sizes a button's children to fit their text, so a name with a mark
            beside it pushed the mark out past the row's background. -->
@@ -153,9 +150,6 @@ async function onMenuSelect(id: string, action: string) {
         </span>
         <span class="project-sub truncate">{{ basename(project.path) }}</span>
       </div>
-
     </div>
-
-    <button class="add-strip" @click="addProject">+ Add project</button>
   </aside>
 </template>

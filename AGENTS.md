@@ -353,13 +353,14 @@ redundant complexity and are not.
   the attention queue's strip, as wide as its contents need up to 320px
   (its title and line truncate past that), without a card of its own, over a backdrop
   of the strip's colour that fades in from the left (so cards running on
-  under it are covered, not shown through). The strip always ends in a spacer as
-  wide as the box at its widest and its fade (`--task-max` plus
-  `--task-fade`), box or no box, so a full queue still scrolls its last card
-  out from under the box, and the end of the strip never moves. With
-  no cards in the strip it
-  moves to the middle of it instead, with no backdrop, in place of the
-  logo that otherwise sits there, its frames lighting up one after another. It features one task
+  under it are covered, not shown through). While it holds cards, the strip
+  ends in a spacer as wide as the box at its widest and its fade
+  (`--task-max` plus `--task-fade`), box or no box, so a full queue still
+  scrolls its last card out from under the box, and the end of the strip
+  never moves. With no cards in the strip it moves to the middle of it
+  instead, with no backdrop, in place of the logo that otherwise sits
+  there, its frames lighting up one after another. The empty strip keeps
+  no spacer, so the logo is in the middle of the window too. It features one task
   (anything asking for attention, else the oldest running) with a `+N`
   count; clicking it opens `TasksDialog`. The box animates with `motion-v` (enter,
   sinking exit, its lines via `layout`), chosen over hand-rolled CSS. That
@@ -432,6 +433,27 @@ redundant complexity and are not.
   hex, since the terminal derives from it, and away from `--orange`, which
   the blocked mark sits in on a selected (accent) row. The sandbox's
   "Themes" group shows the whole window in each.
+- **The window is islands on a frame.** The branch list and the detail
+  pane are rounded panels (`.island`) on the window's frame. The sidebar
+  and the attention queue sit on the frame with no edge of their own. They
+  are parted by gaps instead of hairlines: `--island-gap`, the queue's own
+  spacing, so the islands' edges line up with its cards. The selected
+  project is that gap from the list's island too. The frame's colour is
+  `--bg-sidebar`, set about 1.2:1 against `--bg` in every palette, so the
+  queue's washes and the task box's fade follow it without restating it.
+  Three things move with the gap:
+  - **Traffic lights:** everything starts a gap down from the window's
+    top, so `trafficLightPosition` in `tauri.conf.json` is 6px lower than
+    the title bar strip alone would need. Change the gap and the lights
+    together.
+  - **Window dragging:** the frame drags the window. `.app` is a drag
+    region, not deep, so only the gaps around the islands count.
+  - **Splitters:** they sit on the column edges, which are the middle of
+    the gaps, so a splitter's line is drawn in the gap.
+
+  The sandbox's "Islands designs" group shows the look next to the two
+  layouts it was chosen over: a toolbar on the frame with three islands
+  under it, and the detail pane as the only island.
 - **`src/components/Icon.vue` is the only place a glyph is defined.** Call sites
   ask for a semantic name (`<Icon name="worktree" />`), never a picture, so the
   icon set can be swapped by editing one file.
@@ -981,7 +1003,7 @@ redundant complexity and are not.
   terminal's `.pane`, the `.attention-queue`'s top), not laid out in CSS,
   so what is drawn is what the pointer is tested against.
 - **⌘N and ⌘⇧N are in two places on purpose.** The File menu's
-  "Add Branch…" (⌘N, the field empty, as "+ Add branch") and
+  "Add Branch…" (⌘N, the field empty, as the branch list's "+") and
   "New Workspace…" (⌘⇧N, the selected branch, as a card's "+ New
   workspace") show the keys where macOS users look for them, and
   `set_create_menu` greys each out while it would do nothing. `onKey` in

@@ -21,7 +21,7 @@ import { openTargetsFor, project, projectId } from '../store'
 import { useEscape } from '../useEscape'
 
 /** `initialBranch` fills the branch field: the selected branch from its
- *  workspace cards, empty from "Add branch". */
+ *  workspace cards, empty from the branch list's "+". */
 const props = defineProps<{ open: boolean; initialBranch: string }>()
 const emit = defineEmits<{ (e: 'close'): void }>()
 
