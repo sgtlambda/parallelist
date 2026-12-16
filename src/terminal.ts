@@ -7,7 +7,7 @@ import { computed, nextTick, watch } from 'vue'
 import { api, onTerminalExit, onTerminalStatus, type TerminalMessage } from './api'
 import { goToWorkspace, saveConfig, state } from './store'
 import { normalizePath } from './tasks'
-import { shownTheme } from './themes'
+import { shownGamma, shownTheme } from './themes'
 import { activeAt, homeOf, running, setStatus, shown, statuses } from './terminalState'
 
 /**
@@ -165,9 +165,9 @@ function retheme() {
 }
 
 dark.addEventListener('change', retheme)
-// `showTheme` sets the root's `data-theme` before this runs, so the
-// stylesheet already answers with the new theme's colours.
-watch(shownTheme, retheme)
+// `showTheme` sets the root's `data-theme` and rewrites the stylesheet for
+// a new gamma before this runs, so it already answers with the new colours.
+watch([shownTheme, shownGamma], retheme)
 
 /**
  * ⌘-clicking a link follows it: an OSC 8 one (Claude Code's `[Image #1]`,

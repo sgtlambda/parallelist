@@ -427,7 +427,19 @@ redundant complexity and are not.
   one back on close, and the last one shown is kept in `localStorage` so a
   launch doesn't open in the default and then change colour. The terminal
   re-reads its colours on `shownTheme`, and takes its selection from the
-  accent. **`--ready` is not the accent**: the ready mark is blue in every
+  accent. **`themeGamma`** (about 0.59–1.68, Settings' slider under the
+  themes, which moves in log2 so either side of 1 is as far, and snaps to
+  1 near the middle) puts every colour of every palette through
+  `c^(1/gamma)` in sRGB, alpha kept, so above 1 lifts and below 1 darkens,
+  with black and white fixed. The stylesheet is written again when it
+  changes, at most once a frame, and the gamma travels with the theme
+  through `showTheme`, `localStorage` and `shownGamma`. A new colour token
+  needs no gamma of its own, but it has to be written as `#rrggbb` or
+  `rgb()`/`rgba()`, the forms `adjustColor` reads. `GammaSlider.vue` is
+  drawn rather than an `<input type="range">`, whose thumb follows the
+  pointer and fought the snap.
+
+  **`--ready` is not the accent**: the ready mark is blue in every
   theme, as the onboarding and the site say, and a green or violet accent
   would otherwise have made it read as something else. Keep the accent
   hex, since the terminal derives from it, and away from `--orange`, which

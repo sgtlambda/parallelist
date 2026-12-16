@@ -160,6 +160,10 @@ pub struct AppConfig {
     /// know falls back to its default, so this isn't checked here.
     #[serde(default = "default_theme")]
     pub theme: String,
+    /// The gamma every theme's colours go through: above 1 lifts them,
+    /// below 1 darkens them. The frontend keeps it within its range.
+    #[serde(default = "default_theme_gamma")]
+    pub theme_gamma: f64,
     /// Whether the palette also searches what the terminals show
     /// (`screen_search.rs`). Off by default: it downloads a model.
     #[serde(default)]
@@ -178,6 +182,10 @@ pub struct AppConfig {
 
 pub fn default_theme() -> String {
     "graphite".into()
+}
+
+fn default_theme_gamma() -> f64 {
+    1.0
 }
 
 fn default_screen_search_mode() -> String {
@@ -226,6 +234,7 @@ impl Default for AppConfig {
             detail_width: default_detail_width(),
             terminal_font_size: default_terminal_font_size(),
             theme: default_theme(),
+            theme_gamma: default_theme_gamma(),
             screen_search: false,
             screen_search_model: default_screen_search_model(),
             screen_search_mode: default_screen_search_mode(),

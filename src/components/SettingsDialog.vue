@@ -4,8 +4,9 @@ import { api, type AppConfig, type ProjectFile, type ScreenSearchModel } from '.
 import { shortPath, templatePath } from '../format'
 import { modelNote as noteFor, screenStatus } from '../screenSearch'
 import { refresh, saveConfig, state } from '../store'
-import { THEMES, showTheme, type Palette, type Scheme } from '../themes'
+import { THEMES, gammaOf, showTheme, withGamma, type Palette, type Scheme } from '../themes'
 import { useEscape } from '../useEscape'
+import GammaSlider from './GammaSlider.vue'
 import Icon from './Icon.vue'
 import OpenTargetList from './OpenTargetList.vue'
 
@@ -45,7 +46,9 @@ watch(
     error.value = null
     nudge.value = 0
     // Closed, saved or not: the saved theme, in place of the one previewed.
-    if (!draft.value) return showTheme(state.config?.theme)
+    if (!draft.value) return showTheme(state.config?.theme, state.config?.themeGamma)
+    draft.value.themeGamma = gammaOf(draft.value.themeGamma)
+    baseline.value = JSON.stringify(draft.value)
     // Opens on the project on screen: "Project settings…" and the gear both
     // mean the one being looked at.
     const current = draft.value.selectedProjectId
@@ -82,18 +85,20 @@ const modelNote = computed(() => {
   return noteFor(status)
 })
 
-// A theme picked is shown at once, and kept only if the settings are saved.
+// A theme or gamma picked is shown at once, and kept only if the settings
+// are saved.
 watch(
-  () => draft.value?.theme,
-  (theme) => draft.value && showTheme(theme),
+  () => [draft.value?.theme, draft.value?.themeGamma] as const,
+  ([theme, gamma]) => draft.value && showTheme(theme, gamma),
 )
 
 const SCHEMES: Scheme[] = ['light', 'dark']
 
-/** A palette's tokens set on its preview, so the preview's own styles draw it
- *  in that palette whatever the window shows. */
+/** A palette's tokens set on its preview, through the draft's gamma, so the
+ *  preview's own styles draw it as the window would show it. */
 function paletteStyle(palette: Palette): Record<string, string> {
-  return Object.fromEntries(Object.entries(palette).map(([name, value]) => [`--${name}`, value]))
+  const shown = withGamma(palette, gammaOf(draft.value?.themeGamma))
+  return Object.fromEntries(Object.entries(shown).map(([name, value]) => [`--${name}`, value]))
 }
 
 watch(section, () => {
@@ -288,6 +293,14 @@ function onKey(event: KeyboardEvent) {
                   </span>
                   <span class="theme-name">{{ t.name }}</span>
                 </label>
+              </div>
+              <div class="set-card">
+                <div class="set-row">
+                  <div class="set-row-text">
+                    <span id="set-gamma" class="set-label">Gamma</span>
+                  </div>
+                  <GammaSlider v-model="draft.themeGamma" labelledby="set-gamma" />
+                </div>
               </div>
             </div>
 

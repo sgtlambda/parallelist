@@ -73,6 +73,9 @@ export interface AppConfig {
   terminalFontSize: number
   /** A theme's id from `themes.ts`; an unknown one shows the default. */
   theme: string
+  /** What every theme's colours go through (`GAMMA` in `themes.ts`):
+   *  above 1 lifts them, below 1 darkens them. */
+  themeGamma: number
   /** Whether the palette also searches what the terminals show. */
   screenSearch: boolean
   /** Which model it uses, a `ScreenSearchModel` id. */

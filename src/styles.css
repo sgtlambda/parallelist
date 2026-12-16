@@ -2222,6 +2222,117 @@ form.modal:not(.wide) .modal-body {
   font-weight: 550;
 }
 
+/* Under the theme tiles: the gamma every theme goes through, darker on
+   the − side and brighter on the + side, with a tick at 1. The − and +
+   are drawn, not typed, so they sit on the track's centre line whatever
+   the font does with the glyphs. */
+.theme-grid + .set-card {
+  margin-top: 6px;
+}
+
+.gamma {
+  display: flex;
+  flex: 0 1 260px;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.gamma-end {
+  position: relative;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--text-dim);
+}
+
+.gamma-end::before,
+.gamma-end.plus::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 9px;
+  height: 1.5px;
+  border-radius: 1px;
+  background: currentColor;
+  transform: translate(-50%, -50%);
+}
+
+.gamma-end.plus::after {
+  width: 1.5px;
+  height: 9px;
+}
+
+.gamma-end:not(:disabled):hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.gamma-end:disabled {
+  color: var(--text-faint);
+  cursor: default;
+}
+
+/* The track is inset by half the thumb, so the thumb's centre reaches its
+   ends without the thumb leaving the slider. */
+.gamma-slider {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 10px;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.gamma-slider:focus {
+  outline: none;
+}
+
+.gamma-track {
+  position: relative;
+  flex: 1;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--border);
+}
+
+.gamma-tick,
+.gamma-thumb {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.gamma-tick {
+  left: 50%;
+  width: 2px;
+  height: 10px;
+  border-radius: 1px;
+  background: var(--text-faint);
+}
+
+.gamma-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--control-on);
+  border: 1px solid var(--border);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+}
+
+.gamma-slider:focus-visible .gamma-thumb {
+  outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: 1px;
+}
+
 .set-card,
 .set-list {
   background: var(--bg-raised);
