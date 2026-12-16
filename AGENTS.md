@@ -443,9 +443,11 @@ redundant complexity and are not.
   queue's washes and the task box's fade follow it without restating it.
   Three things move with the gap:
   - **Traffic lights:** everything starts a gap down from the window's
-    top, so `trafficLightPosition` in `tauri.conf.json` is 6px lower than
-    the title bar strip alone would need. Change the gap and the lights
-    together.
+    top, so `trafficLightPosition` in `tauri.conf.json` is 7px lower than
+    the title bar strip alone would need: the gap, plus the pixel macOS's
+    window hairline covers (`--window-edge`, which every gap against the
+    window's edge adds, or that side looks a point narrower). Change the
+    gap and the lights together.
   - **Window dragging:** the frame drags the window. `.app` is a drag
     region, not deep, so only the gaps around the islands count.
   - **Splitters:** they sit on the column edges, which are the middle of
