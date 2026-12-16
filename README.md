@@ -147,7 +147,9 @@ project can commit a `.parallelist.json` at its root to override `baseBranch`,
 
 Settings › General has ten colour themes: Graphite, Sand, Moss, Tide,
 Plum, Slate, Ink, Cocoa, Olive and Rose. Each has a light and a dark palette, and the system appearance picks
-between them. The marks stay orange and blue in all of them.
+between them. The marks stay orange and blue in all of them. A gamma
+slider under the themes, from about 0.6 to 1.7, lightens or darkens
+whichever theme is shown. It snaps to 1 near the middle.
 
 The screen search model is downloaded to
 `~/Library/Caches/com.jmversteeg.parallelist/models` when the setting is

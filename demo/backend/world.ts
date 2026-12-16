@@ -314,6 +314,7 @@ export const config: AppConfig = {
   detailWidth: 360,
   terminalFontSize: 12,
   theme: 'graphite',
+  themeGamma: 1,
   screenSearch: false,
   screenSearchModel: 'minilm-l6',
   screenSearchMode: 'auto',

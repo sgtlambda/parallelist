@@ -466,35 +466,104 @@ export function themeById(id: string | null | undefined): Theme {
   return THEMES.find((t) => t.id === id) ?? THEMES[0]
 }
 
-function declarations(palette: Palette, scheme: Scheme): string {
-  const lines = Object.entries(palette).map(([name, value]) => `  --${name}: ${value};`)
+/** The gamma Settings offers, applied on top of every theme: above 1
+ *  lifts its colours, below 1 darkens them. Black and white stay as they
+ *  are, so a dark palette moves the most where a light one barely does at
+ *  the top. `stops` is the range either side of 1 in log2, so darker and
+ *  brighter are the same distance on the slider: about 0.59 to 1.68. */
+export const GAMMA = { base: 1, stops: 0.75 } as const
+
+/** A gamma from the config, which may predate it or hold anything. */
+export function gammaOf(value: unknown): number {
+  const g = typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : GAMMA.base
+  return Math.min(2 ** GAMMA.stops, Math.max(2 ** -GAMMA.stops, g))
+}
+
+const hex2 = (n: number) => Math.round(n).toString(16).padStart(2, '0')
+
+/** One sRGB channel, 0–255, through the gamma curve. */
+function channel(c: number, gamma: number): number {
+  return 255 * Math.pow(Math.min(255, Math.max(0, c)) / 255, 1 / gamma)
+}
+
+/** Every colour in a token's value through the gamma curve: `#rrggbb`, and
+ *  the channels of `rgb()` / `rgba()` (their alpha kept), so the shadows and
+ *  the inks change with the rest. */
+export function adjustColor(value: string, gamma: number): string {
+  if (gamma === GAMMA.base) return value
+  return value
+    .replace(/#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})\b/gi, (_, r, g, b) =>
+      '#' + [r, g, b].map((h: string) => hex2(channel(parseInt(h, 16), gamma))).join(''),
+    )
+    .replace(/rgba?\(([^)]*)\)/g, (whole, args: string) => {
+      const parts = args.split(',').map((p) => p.trim())
+      if (parts.length < 3) return whole
+      const rgb = parts.slice(0, 3).map((p) => Math.round(channel(Number(p), gamma)))
+      const alpha = parts[3]
+      return alpha === undefined ? `rgb(${rgb.join(', ')})` : `rgba(${rgb.join(', ')}, ${alpha})`
+    })
+}
+
+/** A palette through the gamma curve. */
+export function withGamma(palette: Palette, gamma: number): Palette {
+  if (gamma === GAMMA.base) return palette
+  return Object.fromEntries(
+    Object.entries(palette).map(([name, value]) => [name, adjustColor(value, gamma)]),
+  ) as unknown as Palette
+}
+
+function declarations(palette: Palette, scheme: Scheme, gamma: number): string {
+  const lines = Object.entries(withGamma(palette, gamma)).map(([name, value]) => `  --${name}: ${value};`)
   return `${lines.join('\n')}\n  color-scheme: ${scheme};`
 }
 
-/** Every theme as CSS. A selector of `:root[data-theme]` outranks the plain
- *  `:root`, and each theme's dark rule comes after its light one, so the
- *  shown theme's palette for the OS appearance is the one that applies. */
-export function themeCss(): string {
+/** Every theme as CSS, through the gamma curve. A selector of
+ *  `:root[data-theme]` outranks the plain `:root`, and each theme's dark rule
+ *  comes after its light one, so the shown theme's palette for the OS
+ *  appearance is the one that applies. */
+export function themeCss(gamma: number = GAMMA.base): string {
   const rules: string[] = []
   const selector = (t: Theme) =>
     t.id === DEFAULT_THEME ? `:root, :root[data-theme='${t.id}']` : `:root[data-theme='${t.id}']`
-  for (const t of THEMES) rules.push(`${selector(t)} {\n${declarations(t.light, 'light')}\n}`)
-  const dark = THEMES.map((t) => `${selector(t)} {\n${declarations(t.dark, 'dark')}\n}`)
+  for (const t of THEMES) rules.push(`${selector(t)} {\n${declarations(t.light, 'light', gamma)}\n}`)
+  const dark = THEMES.map((t) => `${selector(t)} {\n${declarations(t.dark, 'dark', gamma)}\n}`)
   rules.push(`@media (prefers-color-scheme: dark) {\n${dark.join('\n')}\n}`)
   return rules.join('\n')
 }
 
 const STORAGE_KEY = 'parallelist:theme'
+const GAMMA_KEY = 'parallelist:theme-gamma'
 
 /** The theme on screen: the saved one, or the one Settings is previewing. */
 export const shownTheme = ref<string>(DEFAULT_THEME)
+/** The gamma on screen, as `shownTheme`. */
+export const shownGamma = ref<number>(GAMMA.base)
 
-export function showTheme(id: string | null | undefined) {
+let sheet: HTMLStyleElement | null = null
+/** The gamma the stylesheet is written for, and a frame to write a newer
+ *  one: a slider being dragged asks many times a frame, and each write
+ *  restyles the window and the terminals. */
+let written: number = GAMMA.base
+let frame = 0
+
+function writeGamma(gamma: number) {
+  if (sheet && gamma !== written) sheet.textContent = themeCss(gamma)
+  written = gamma
+  // After the stylesheet, so whatever watches it reads the new colours.
+  shownGamma.value = gamma
+}
+
+export function showTheme(id: string | null | undefined, gamma?: unknown) {
   const theme = themeById(id)
+  const g = gammaOf(gamma)
   document.documentElement.dataset.theme = theme.id
   shownTheme.value = theme.id
+  cancelAnimationFrame(frame)
+  if (g !== written) frame = requestAnimationFrame(() => writeGamma(g))
+  else shownGamma.value = g
   try {
     localStorage.setItem(STORAGE_KEY, theme.id)
+    localStorage.setItem(GAMMA_KEY, String(g))
   } catch {
     /* no storage: the config still has it, a moment later */
   }
@@ -504,15 +573,20 @@ export function showTheme(id: string | null | undefined) {
  *  config has loaded, so the window doesn't open in the default and then
  *  change colour. */
 export function installThemes() {
-  const style = document.createElement('style')
-  style.id = 'themes'
-  style.textContent = themeCss()
-  document.head.prepend(style)
   let last: string | null = null
+  let gamma: number = GAMMA.base
   try {
     last = localStorage.getItem(STORAGE_KEY)
+    const stored = localStorage.getItem(GAMMA_KEY)
+    if (stored !== null) gamma = gammaOf(Number(stored))
   } catch {
     /* as above */
   }
-  showTheme(last)
+  sheet = document.createElement('style')
+  sheet.id = 'themes'
+  sheet.textContent = themeCss(gamma)
+  document.head.prepend(sheet)
+  written = gamma
+  shownGamma.value = gamma
+  showTheme(last, gamma)
 }

@@ -67,6 +67,7 @@ export const config = (overrides: Partial<AppConfig> = {}): AppConfig => ({
   detailWidth: 640,
   terminalFontSize: 13,
   theme: 'graphite',
+  themeGamma: 1,
   screenSearch: false,
   screenSearchModel: 'minilm-l6',
   screenSearchMode: 'auto',

@@ -6,7 +6,7 @@
  * app's colour themes are `themes.ts`.)
  */
 import { watch } from 'vue'
-import { THEMES, shownTheme, themeById } from '../themes'
+import { THEMES, shownGamma, shownTheme, themeById, withGamma } from '../themes'
 
 
 export type Theme = 'system' | 'light' | 'dark'
@@ -40,12 +40,12 @@ function apply() {
   for (const name of Object.keys(THEMES[0].light)) root.style.removeProperty(`--${name}`)
   root.style.removeProperty('color-scheme')
   if (forced === 'system') return
-  const palette = themeById(shownTheme.value)[forced]
+  const palette = withGamma(themeById(shownTheme.value)[forced], shownGamma.value)
   for (const [name, value] of Object.entries(palette)) root.style.setProperty(`--${name}`, value)
   root.style.setProperty('color-scheme', forced)
 }
 
-watch(shownTheme, apply)
+watch([shownTheme, shownGamma], apply)
 
 export function applyTheme(theme: Theme) {
   forced = theme

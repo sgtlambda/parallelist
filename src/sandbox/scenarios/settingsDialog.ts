@@ -1,5 +1,5 @@
 import SettingsDialog from '../../components/SettingsDialog.vue'
-import type { ProjectFile, ScreenSearchModel, ScreenSearchStatus } from '../../api'
+import type { AppConfig, ProjectFile, ScreenSearchModel, ScreenSearchStatus } from '../../api'
 import { screenStatus } from '../../screenSearch'
 import { backend } from '../backend'
 import { boot } from '../seed'
@@ -61,8 +61,9 @@ async function open(
   files: Record<string, ProjectFile> = {},
   click?: string,
   screen?: { status: ScreenSearchStatus },
+  overrides: Partial<AppConfig> = {},
 ) {
-  await boot({ config: { ...settingsConfig(selected), screenSearch: !!screen } })
+  await boot({ config: { ...settingsConfig(selected), screenSearch: !!screen, ...overrides } })
   backend.handle({
     project_files: () => files,
     save_config: () => {},
@@ -136,6 +137,14 @@ export default defineGroup('Settings', [
     component: SettingsDialog,
     props: { open: true },
     setup: () => open('app', {}, 'General'),
+  },
+  {
+    id: 'gamma',
+    title: 'General, gamma lifted',
+    note: 'Every theme through a gamma of 1.4: the window and the tiles alike.',
+    component: SettingsDialog,
+    props: { open: true },
+    setup: () => open('app', {}, 'General', undefined, { themeGamma: 1.4 }),
   },
   {
     id: 'screen-search',

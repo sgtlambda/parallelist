@@ -379,12 +379,12 @@ export async function loadConfig() {
   state.config = config
 }
 
-// The saved theme is shown whichever way the config arrives or changes.
-// Settings shows its draft's on top while open (`showTheme`), and puts this
-// one back when it closes.
+// The saved theme and gamma are shown whichever way the config arrives or
+// changes. Settings shows its draft's on top while open (`showTheme`), and
+// puts these back when it closes.
 watch(
-  () => state.config?.theme,
-  (theme) => state.config && showTheme(theme),
+  () => [state.config?.theme, state.config?.themeGamma] as const,
+  ([theme, gamma]) => state.config && showTheme(theme, gamma),
 )
 
 export async function saveConfig(next: AppConfig) {
