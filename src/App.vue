@@ -30,6 +30,7 @@ import { enterTerminal, syncTerminals, terminalShown, zoomTerminals } from './te
 import {
   DETAIL_MIN,
   LIST_MIN,
+  addProject,
   SIDEBAR_RANGE,
   cleanupBranches,
   cleanupOpen,
@@ -66,7 +67,7 @@ function openCreate(branch: string) {
   createOpen.value = true
 }
 
-/** ⌘N is "+ Add branch", with the field empty; ⌘⇧N is the selected branch's
+/** ⌘N is the branch list's "+", with the field empty; ⌘⇧N is the selected branch's
  *  "+ New workspace". Both come from the File menu, which shows the keys, and
  *  from `onKey` too, for when the webview gets the key first. Not over a
  *  dialog, which owns the keyboard while it is up. */
@@ -138,6 +139,14 @@ function startDrag(edge: Edge, event: PointerEvent) {
 
   target.addEventListener('pointermove', onMove)
   target.addEventListener('pointerup', onUp)
+}
+
+/** Where the pointer is along a splitter, for its line to be lit there.
+ *  Hovering and dragging alike: a drag captures the pointer, so the
+ *  splitter keeps getting moves wherever the pointer goes. */
+function followPointer(event: PointerEvent) {
+  const el = event.currentTarget as HTMLElement
+  el.style.setProperty('--pointer-y', `${event.clientY - el.getBoundingClientRect().top}px`)
 }
 
 function clamp(value: number, min: number, max: number) {
@@ -289,8 +298,11 @@ onUnmounted(() => {
 </script>
 
 <template>
+  <!-- The frame drags the window where it shows: the gaps around the
+       islands. Not deep, so nothing on it takes part. -->
   <div
     class="app"
+    data-tauri-drag-region
     :style="{
       '--sidebar-w': `${sidebarWidth}px`,
       '--list-w': `${listWidth}px`,
@@ -302,15 +314,20 @@ onUnmounted(() => {
     }"
   >
     <!-- The sidebar's strip under the overlay title bar: clears the traffic
-         lights and gives the window somewhere to be dragged from. The gear
-         sits at its far end, level with the lights; being a button, it never
-         starts a drag. A build from a branch other than main names it under
+         lights and gives the window somewhere to be dragged from. "Add
+         project" and the gear sit at its far end, level with the lights;
+         being buttons, they never start a drag. A build from a branch other than main names it under
          them, in a panel that is a drag region of its own, since the strip's
          isn't deep. -->
     <div class="titlebar" :class="{ wide: onboarding }" data-tauri-drag-region>
       <div v-if="buildBranch" class="build-branch" :title="buildBranch" data-tauri-drag-region>
         <span data-tauri-drag-region>{{ buildBranch }}</span>
       </div>
+      <!-- Not on the onboarding screen, whose own button adds the first
+           project once its first step is done. -->
+      <button v-if="!onboarding" class="btn ghost small icon" title="Add project…" @click="addProject">
+        <Icon name="add" />
+      </button>
       <button class="btn ghost small icon" title="Settings (⌘,)" @click="settingsOpen = true">
         <Icon name="settings" />
       </button>
@@ -335,6 +352,7 @@ onUnmounted(() => {
       :class="{ dragging: dragging === 'sidebar' }"
       :style="{ left: `${sidebarWidth}px` }"
       @pointerdown="startDrag('sidebar', $event)"
+      @pointermove="followPointer"
     />
     <div
       v-if="!onboarding"
@@ -342,6 +360,7 @@ onUnmounted(() => {
       :class="{ dragging: dragging === 'list' }"
       :style="{ left: 'calc(var(--sidebar-w) + var(--list-fit))' }"
       @pointerdown="startDrag('list', $event)"
+      @pointermove="followPointer"
     />
 
     <CreateDialog :open="createOpen" :initial-branch="createBranch" @close="createOpen = false" />

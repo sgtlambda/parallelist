@@ -4,10 +4,17 @@
   --titlebar-h: 44px;
   /* The line the build's branch name takes under the title bar (App.vue). */
   --build-h: 0px;
-  --queue-h: 64px;
+  --queue-h: 63px;
   /* The space around and between the attention queue's cards, the same on
      every side. */
   --queue-space: 6px;
+  /* The branch list and the detail pane are islands on the window's frame
+     (`--bg-sidebar`), which the sidebar and the queue sit on: parted from
+     each other, from the window's top and right edges and from the queue by
+     this gap, the queue's own spacing, so their edges line up with its
+     cards'. */
+  --island-gap: var(--queue-space);
+  --island-radius: 10px;
   /* The hairline macOS draws over the window's outermost pixel, which eats
      into whatever space is laid out against the window's edge. */
   --window-edge: 1px;
@@ -112,32 +119,64 @@ code,
   /* The three columns over the attention queue, which spans them all. */
   grid-template-rows: minmax(0, 1fr) var(--queue-h);
   height: 100%;
+  background: var(--bg-sidebar);
 }
 
-/* Splitters float over the pane borders rather than being grid tracks, so the
-   grid stays three columns and the last one keeps absorbing the slack. */
+/* Splitters float over the column edges rather than being grid tracks, so the
+   grid stays three columns and the last one keeps absorbing the slack. An
+   edge is the middle of the gap between two islands, or between the sidebar
+   and the first, so a splitter covers the gap and its line is drawn in it. */
 .splitter {
   position: absolute;
   top: 0;
   bottom: var(--queue-h);
-  width: 9px;
-  margin-left: -4px;
-  margin-right: -4px;
+  /* Centred on the edge, and so is its 2px line, which leaves 2px of the
+     6px gap on either side. */
+  width: 10px;
+  margin-left: -5px;
   z-index: 25;
   cursor: col-resize;
+  --pointer-y: 50%;
+  --splitter-fade: 160px;
+  --splitter-end-fade: 48px;
 }
 
+/* The line is lit where the pointer is (`--pointer-y`, kept by App.vue)
+   and fades out above and below it, so it follows the pointer up and down
+   the column rather than lighting the whole height at once. */
 .splitter::after {
   content: '';
   position: absolute;
   inset: 0 4px;
-  background: transparent;
-  transition: background 0.1s ease;
+  background: linear-gradient(
+    to bottom,
+    transparent calc(var(--pointer-y) - var(--splitter-fade)),
+    var(--accent) var(--pointer-y),
+    transparent calc(var(--pointer-y) + var(--splitter-fade))
+  );
+  /* And it fades out towards its own ends, so a line lit near the top of
+     the window or the queue tapers off there rather than stopping short. */
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    #000 var(--splitter-end-fade),
+    #000 calc(100% - var(--splitter-end-fade)),
+    transparent
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    #000 var(--splitter-end-fade),
+    #000 calc(100% - var(--splitter-end-fade)),
+    transparent
+  );
+  opacity: 0;
+  transition: opacity 0.1s ease;
 }
 
 .splitter:hover::after,
 .splitter.dragging::after {
-  background: var(--accent);
+  opacity: 1;
 }
 
 .pane {
@@ -147,8 +186,22 @@ code,
   overflow: hidden;
 }
 
-.pane + .pane {
-  border-left: 1px solid var(--border);
+/* A panel on the frame (`--bg-sidebar`): the window's branch list and
+   detail pane, and the settings' sections. Where it sits is up to the
+   surface it is on. */
+.island {
+  border-radius: var(--island-radius);
+  background: var(--bg);
+}
+
+.app > .island {
+  margin: var(--island-gap) calc(var(--island-gap) / 2) 0;
+}
+
+/* The window's hairline covers its outermost pixel, so the right edge gets
+   that pixel back, as the queue's ends do. */
+.app > .island + .island {
+  margin-right: calc(var(--island-gap) + var(--window-edge));
 }
 
 .pane-header {
@@ -164,8 +217,9 @@ code,
 /* The branch list's header *is* its search field. A bordered box inset in a
    padded strip draws two frames for one control, so the input goes full bleed
    — no padding, border or radius of its own — and the header's bottom rule is
-   the only line. The actions button floats over the trailing edge; the input
-   pads past it so typed text can never run underneath. */
+   the only line. The add and actions buttons float over the trailing edge,
+   with the clear button before them while there is a query; the input pads
+   past all three so typed text can never run underneath. */
 .pane-header.search {
   padding: 0;
   gap: 0;
@@ -175,10 +229,27 @@ code,
 .pane-header.search input[type='search'] {
   align-self: stretch;
   height: 100%;
-  padding: 0 68px 0 12px;
+  padding: 0 96px 0 12px;
   border: none;
   border-radius: 0;
   background: transparent;
+  text-overflow: ellipsis;
+}
+
+/* Empty, there is no clear button, so the placeholder runs up to the add
+   button and ends in an ellipsis rather than a cut-off letter. */
+.pane-header.search input[type='search']:placeholder-shown {
+  padding-right: 68px;
+}
+
+/* Its focus ring runs inside it, rounded at the top as the island's
+   corners are: drawn the usual pixel outside, the island clipped it. */
+.island .pane-header.search input[type='search'] {
+  border-radius: var(--island-radius) var(--island-radius) 0 0;
+}
+
+.island .pane-header.search input[type='search']:focus {
+  outline-offset: -2px;
 }
 
 .pane-header.search .btn {
@@ -188,8 +259,12 @@ code,
   transform: translateY(-50%);
 }
 
-.pane-header.search .btn.clear {
+.pane-header.search .btn.add {
   right: 36px;
+}
+
+.pane-header.search .btn.clear {
+  right: 64px;
 }
 
 .pane-body {
@@ -197,61 +272,38 @@ code,
   overflow-y: auto;
 }
 
-/* "Add project" and "Add branch" are footer strips that are themselves the
-   button, the full width of their column, so the whole strip lights up on
-   hover. Same box and label position in both, so the two read as one line. */
-.add-strip {
-  flex: none;
-  display: flex;
-  align-items: center;
-  width: 100%;
-  height: 44px;
-  padding: 0 20px;
-  border: none;
-  border-top: 1px solid var(--border-soft);
-  background: var(--bg);
-  font-size: 11.5px;
-  text-align: left;
-}
-
-.sidebar .add-strip {
-  background: transparent;
-}
-
-.add-strip:hover,
-.sidebar .add-strip:hover {
-  background: var(--bg-hover);
-}
-
-.add-strip .shortcut {
-  margin-left: auto;
-  color: var(--text-dim);
-}
-
 .sidebar {
   background: var(--bg-sidebar);
-  padding-top: calc(var(--titlebar-h) + var(--build-h));
+  padding-top: calc(var(--titlebar-h) + var(--build-h) + var(--island-gap));
+}
+
+/* No heading over the projects: the first sits a gap under the title bar
+   strip, level with the branch list's tabs. */
+.sidebar .pane-body {
+  padding-top: var(--island-gap);
 }
 
 /* The window has an overlay title bar, so the top strip is ours to manage: it
    has to clear the traffic lights and stay draggable across the full width.
-   Panes pad past it rather than the grid, so their backgrounds and dividers
-   still run to the top edge of the window. */
+   The sidebar pads past it rather than the grid, so the frame it is part of
+   still runs to the top edge of the window. */
 /* Spans only the sidebar: that strip holds the traffic lights and the
    settings gear, so it can sit above the content. The other two columns are
-   dragged by their own headers, which start at the top edge now. The strip
-   has `.pane-header`'s box, bottom rule included (transparent here), so the
-   gear and the lights sit on the same line as those headers' controls:
-   21.5px down, half of the 43px above the rule. The gear sits as far in from
-   the side as from the top, mirroring the red light (13px is half the 26px
-   `.btn.icon`). The lights are placed by `trafficLightPosition` in
-   `tauri.conf.json`, whose `y` is the button's top plus 9 — tao grows the
-   title bar to the 14px button plus `y`, and the button keeps 9px below it —
-   so `{ x: 14.5, y: 23.5 }` puts the red light's centre at (21.5, 21.5).
-   Measured, macOS 27. */
+   dragged by their own headers, and by the gap above their islands. The
+   strip has `.pane-header`'s box, bottom rule included (transparent here),
+   a gap down from the window's top as the islands are, so the gear and the
+   lights sit on the same line as those headers' controls: 27.5px down, the
+   gap plus half of the 43px above the rule. The gear sits as far in from
+   the side as the red light (13px is half the 26px `.btn.icon`). The
+   lights are placed by `trafficLightPosition` in `tauri.conf.json`, whose
+   `y` is the button's top plus 9 — tao grows the title bar to the 14px
+   button plus `y`, and the button keeps 9px below it — so
+   `{ x: 14.5, y: 29.5 }` puts the red light's centre at (21.5, 27.5).
+   Measured, macOS 27, at a `y` of 23.5 before the gap; change the two
+   together. */
 .titlebar {
   position: fixed;
-  top: 0;
+  top: var(--island-gap);
   left: 0;
   width: var(--sidebar-w);
   height: var(--titlebar-h);
@@ -260,6 +312,7 @@ code,
   display: flex;
   align-items: center;
   justify-content: flex-end;
+  gap: 2px;
   padding-right: calc((var(--titlebar-h) - 1px) / 2 - 13px);
 }
 
@@ -267,14 +320,15 @@ code,
    sidebar, behind the traffic lights and the gear, with the branch name on a
    line of its own under them. Behind the gear rather than over it, which
    needs the negative z-index within the strip's stacking context. Its
-   radius follows the window's corner, 6px further in. */
+   radius follows the window's corner, 6px further in, and its right edge
+   is the projects' (`.project-item`), half a gap from the column's. */
 .build-branch {
   position: fixed;
   top: 6px;
   left: 6px;
   z-index: -1;
-  width: calc(var(--sidebar-w) - 12px);
-  height: calc(var(--titlebar-h) + var(--build-h) - 12px);
+  width: calc(var(--sidebar-w) - 6px - var(--island-gap) / 2);
+  height: calc(var(--titlebar-h) + var(--build-h) + var(--island-gap) - 12px);
   display: flex;
   align-items: flex-end;
   padding: 0 8.5px 7px;
@@ -308,8 +362,7 @@ code,
 
 /* Behind the task box: the strip's colour, from transparent at the left
    edge, so the cards it covers fade out under it. Runs 56px past the box's
-   left side, whatever the box's width. Not the strip's top rule, which runs
-   on over it. */
+   left side, whatever the box's width. */
 :root {
   --task-fade: 56px;
   /* The widest the task box gets; past it, its title and line truncate. */
@@ -330,8 +383,9 @@ code,
   display: none;
 }
 
-/* Across the bottom of the window, under all three columns. Cards run left
-   to right, oldest first; a long queue scrolls sideways rather than
+/* Across the bottom of the window, under all three columns, on the frame
+   with no rule of its own: the gap under the islands is its top padding.
+   Cards run left to right, oldest first; a long queue scrolls sideways rather than
    wrapping, so the strip keeps its height. */
 .attention-queue {
   grid-column: 1 / -1;
@@ -346,7 +400,6 @@ code,
   min-width: 0;
   padding: var(--queue-space) calc(var(--queue-space) + var(--window-edge))
     calc(var(--queue-space) + var(--window-edge));
-  border-top: 1px solid var(--border);
   background: var(--bg-sidebar);
   overflow-x: auto;
   overflow-y: hidden;
@@ -520,6 +573,12 @@ code,
   display: flex;
   align-self: center;
   margin: 0 auto;
+}
+
+/* With nothing to scroll out from under the task box, its room isn't kept,
+   so the logo sits in the middle of the window, where the box would. */
+.attention-queue:has(> .attention-empty)::after {
+  display: none;
 }
 
 /* The logo in the empty strip, its frames lighting up one after the other,
@@ -773,8 +832,11 @@ code,
   display: flex;
   flex-direction: column;
   gap: 1px;
-  width: calc(100% - 16px);
-  margin: 1px 8px;
+  /* A gap from the branch list's island, as the islands are from each
+     other: half of it is the island's margin. On the left, in line with the
+     queue's cards under it. */
+  width: calc(100% - var(--island-gap) * 1.5 - var(--window-edge));
+  margin: 1px calc(var(--island-gap) / 2) 1px calc(var(--island-gap) + var(--window-edge));
   padding: 6px 8px;
   border: none;
   background: none;
@@ -1194,7 +1256,7 @@ code,
   flex: 1;
   min-width: 0;
   min-height: 0;
-  background: var(--bg-raised);
+  background: var(--bg);
 }
 
 /* Keeps the grid of cells clear of the pane edges. Whatever is left over
@@ -1335,7 +1397,7 @@ code,
   z-index: 35;
   width: fit-content;
   max-width: min(var(--task-max), 100vw);
-  height: calc(var(--queue-h) - 1px);
+  height: var(--queue-h);
 }
 
 /* Alone in the strip: the middle of it, not the right end. */
@@ -1812,14 +1874,16 @@ form.modal:not(.wide) .modal-body {
   animation: fade-in 0.14s ease both;
 }
 
+/* Laid out as the window is: the nav on the frame, the section an island a
+   gap in from the edges, the corners round it by as much again. */
 .settings {
   display: grid;
   grid-template-columns: 208px minmax(0, 1fr);
   width: min(880px, 100%);
   height: min(640px, 100%);
-  background: var(--bg);
+  background: var(--bg-sidebar);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: calc(var(--island-radius) + var(--island-gap));
   box-shadow:
     0 24px 60px rgba(0, 0, 0, 0.28),
     0 2px 8px rgba(0, 0, 0, 0.12);
@@ -1845,14 +1909,14 @@ form.modal:not(.wide) .modal-body {
   font-size: 11px;
 }
 
+/* On the frame, the chosen section a gap from the island, as the selected
+   project is in the window. */
 .settings-nav {
   display: flex;
   flex-direction: column;
   gap: 1px;
   min-height: 0;
-  padding: 14px 10px;
-  background: var(--bg-sidebar);
-  border-right: 1px solid var(--border-soft);
+  padding: 14px var(--island-gap);
 }
 
 .settings-nav-title {
@@ -1923,6 +1987,8 @@ form.modal:not(.wide) .modal-body {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+  margin: var(--island-gap) var(--island-gap) var(--island-gap) 0;
+  overflow: hidden;
 }
 
 .settings-head {

@@ -241,7 +241,7 @@ function onKey(event: KeyboardEvent) {
         </div>
       </nav>
 
-      <section class="settings-main">
+      <section class="settings-main island">
         <header class="settings-head" data-tauri-drag-region="deep">
           <div class="settings-head-text" data-tauri-drag-region>
             <h2 v-if="section === 'general'" data-tauri-drag-region>General</h2>

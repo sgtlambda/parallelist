@@ -1174,7 +1174,7 @@ fn replace_predefined(
 /// where macOS puts it: right under "About", between separators. "Settings"
 /// rather than "Preferences" since macOS 13 renamed its own. The File menu
 /// gets "Add Branch…" (⌘N) and "New Workspace…" (⌘⇧N) above "Close Window",
-/// the same pair as the branch list's "+ Add branch" and a branch's
+/// the same pair as the branch list's "+" and a branch's
 /// "+ New workspace"; both start disabled until the webview says otherwise.
 /// Under them, "Manage Terminals…" opens the list of every running terminal,
 /// to end any of them. ⌘W is ours too, to close the terminal on screen

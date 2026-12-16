@@ -273,7 +273,7 @@ function folders(row: Row): { kind: WorkspaceKind; name: string; path: string; r
 </script>
 
 <template>
-  <section class="pane">
+  <section class="pane island">
     <div class="pane-header search">
       <input
         v-model="state.search"
@@ -288,6 +288,9 @@ function folders(row: Row): { kind: WorkspaceKind; name: string; path: string; r
         @click="state.search = ''"
       >
         <Icon name="close" />
+      </button>
+      <button v-if="projectId" class="btn ghost small icon add" title="Add branch… (⌘N)" @click="emit('create')">
+        <Icon name="add" />
       </button>
       <button class="btn ghost small icon" title="Actions" @click="openActions">
         <Icon name="more" />
@@ -401,12 +404,5 @@ function folders(row: Row): { kind: WorkspaceKind; name: string; path: string; r
         </div>
       </button>
     </div>
-
-    <!-- The whole strip is the button, on the same line as the sidebar's
-         "Add project". -->
-    <button v-if="projectId" class="add-strip" @click="emit('create')">
-      + Add branch
-      <span class="shortcut">⌘N</span>
-    </button>
   </section>
 </template>

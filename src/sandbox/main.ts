@@ -1,4 +1,7 @@
 import { createApp } from 'vue'
+// Before the app's styles, as in the app, where `App.vue` brings it in
+// first: `styles.css` overrides xterm's black viewport at equal specificity.
+import '@xterm/xterm/css/xterm.css'
 import '../styles.css'
 import { installThemes } from '../themes'
 import { applyTheme, storedTheme, type Theme } from './theme'
