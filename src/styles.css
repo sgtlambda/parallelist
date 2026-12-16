@@ -209,7 +209,7 @@ code,
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 12px;
+  padding: 8px 10px 8px 12px;
   height: 44px;
   border-bottom: 1px solid var(--border-soft);
 }
@@ -229,7 +229,7 @@ code,
 .pane-header.search input[type='search'] {
   align-self: stretch;
   height: 100%;
-  padding: 0 96px 0 12px;
+  padding: 0 94px 0 12px;
   border: none;
   border-radius: 0;
   background: transparent;
@@ -252,10 +252,13 @@ code,
   outline-offset: -2px;
 }
 
+/* Icon buttons at a header's trailing end sit side by side, a button's
+   width (26px) apart, with the last one's centre 23px from the island's
+   edge. The detail pane's header places its own the same way. */
 .pane-header.search .btn {
   position: absolute;
   top: 50%;
-  right: 8px;
+  right: 10px;
   transform: translateY(-50%);
 }
 
@@ -264,7 +267,7 @@ code,
 }
 
 .pane-header.search .btn.clear {
-  right: 64px;
+  right: 62px;
 }
 
 .pane-body {
@@ -1214,6 +1217,12 @@ code,
   flex: none;
 }
 
+/* The close button follows it with no gap, as the branch list's header
+   buttons sit (`.pane-header.search .btn`). */
+.pane-header .zoom {
+  margin-right: -8px;
+}
+
 .zoom-level {
   min-width: 46px;
   padding-left: 4px;
@@ -1993,15 +2002,18 @@ form.modal:not(.wide) .modal-body {
 
 .settings-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 12px;
-  padding: 18px 16px 14px 28px;
+  padding: 16px 16px 16px 28px;
   border-bottom: 1px solid var(--border-soft);
 }
 
 /* As tall with a project's path under the title as without, so switching
-   sections doesn't move the body. */
+   sections doesn't move the body; a title alone is centred in it. */
 .settings-head-text {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
   flex: 1;
   min-width: 0;
   min-height: 37px;
