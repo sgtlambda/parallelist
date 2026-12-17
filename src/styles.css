@@ -1287,6 +1287,12 @@ code,
   background-color: transparent;
 }
 
+/* Hidden, not removed: the fit addon still leaves its width free, so the
+   grid doesn't reflow as a program enters or leaves the alternate screen. */
+.terminal-surface.alt-screen .xterm-scrollable-element > .scrollbar {
+  display: none;
+}
+
 /* A workspace still being created. The whole card opens the log, so it
    behaves like the PR card: a button in all but tag, since it holds buttons
    of its own once the job has failed. */
