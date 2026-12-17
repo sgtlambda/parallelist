@@ -764,10 +764,18 @@ redundant complexity and are not.
     isn't on; with it Claude Code links `[Image #1]` in the transcript to
     the stored image (observed in a pty — only once the message is sent,
     and not in a `claude` that inherited `CLAUDE_CODE_CHILD_SESSION`,
-    which stops it storing images). Inline images were looked into and
-    dropped: Claude Code draws only mod images inline, by kitty graphics
-    with Unicode placeholders, and only for kitty or Ghostty, which
-    xterm's image addon can't render anyway.
+    which stops it storing images).
+  - **Pasted image previews in Codex** use direct Kitty graphics. Codex
+    0.178 checks for `KITTY_WINDOW_ID` before sending a PNG. New shells get
+    `0` after the launcher's variables are stripped, keeping
+    `TERM_PROGRAM=Parallelist` and `TERM=xterm-256color`. Existing shells
+    keep their environment. The xterm packages are pinned together because
+    the image addon's Kitty support needs the APC parser in xterm 6.1.
+    Each session keeps its own image cache. Graphics and size replies go
+    back to the program without counting as typing. The sandbox's
+    TerminalPane preview exercises a split PNG, the probe and deletion.
+    This doesn't read paths from terminal output or turn text labels
+    such as Claude Code's image links into images.
   - **The Dock icon says the same** (`update_dock` in `lib.rs`, from the
     backend so it holds through a webview reload and counts terminals never
     shown): its badge is the count `waiting`, and the cursor in the icon's
