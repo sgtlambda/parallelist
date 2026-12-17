@@ -39,6 +39,11 @@ const sandboxIndex: Plugin = {
 export default defineConfig(async ({ mode }) => ({
   plugins: mode === "sandbox" ? [vue(), sandboxIndex] : [vue()],
 
+  // Keep ||= native. When lowering and minifying it together, esbuild
+  // 0.25.12 drops a local in xterm 6's requestMode. Codex's first mode
+  // query then throws and xterm stops parsing all further output.
+  esbuild: { supported: { "logical-assignment": true } },
+
   resolve: {
     alias:
       mode === "sandbox"
