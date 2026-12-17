@@ -1283,7 +1283,7 @@ code,
 /* xterm.css paints this black, and it spans the padding above: xterm 6 puts
    the theme background on the scroll container inside it, not here. Clear,
    it shows the surface, which is the theme background too. */
-.terminal-surface .xterm-viewport {
+.terminal-surface .xterm .xterm-viewport {
   background-color: transparent;
 }
 

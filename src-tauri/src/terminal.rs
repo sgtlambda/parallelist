@@ -787,6 +787,9 @@ impl Terminals {
         cmd.env("TERM", "xterm-256color");
         cmd.env("COLORTERM", "truecolor");
         cmd.env("TERM_PROGRAM", "Parallelist");
+        // Codex checks for the presence of this variable before sending
+        // Kitty graphics. Zero denotes no real Kitty window to control.
+        cmd.env("KITTY_WINDOW_ID", "0");
         // Programs that link their output decide by `TERM_PROGRAM`, and don't
         // know ours. Claude Code links `[Image #1]` to the image this way.
         cmd.env("FORCE_HYPERLINK", "1");
@@ -1734,10 +1737,12 @@ pub(crate) mod tests {
     fn the_shell_gets_a_terminal_environment_and_not_the_launchers() {
         std::env::set_var("npm_config_prefix", "/tmp/leak");
         std::env::set_var("TERM_PROGRAM", "iTerm.app");
+        std::env::set_var("KITTY_WINDOW_ID", "42");
         let cmd = Terminals::shell_command("/tmp");
         assert!(cmd.get_env("npm_config_prefix").is_none());
         assert_eq!(cmd.get_env("TERM_PROGRAM").unwrap(), "Parallelist");
         assert_eq!(cmd.get_env("TERM").unwrap(), "xterm-256color");
+        assert_eq!(cmd.get_env("KITTY_WINDOW_ID").unwrap(), "0");
         assert_eq!(cmd.get_env("FORCE_HYPERLINK").unwrap(), "1");
         assert!(cmd.is_default_prog(), "the user's login shell");
     }

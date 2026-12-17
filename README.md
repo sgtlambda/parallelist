@@ -62,7 +62,8 @@ disk.
 
 - **A terminal per workspace**, built in, that keeps running while you look
   elsewhere. Claude Code running in one reports whether it is working, blocked
-  or finished, and the app marks it. Double-clicking a branch goes into its
+  or finished, and the app marks it. Codex can show a preview of a pasted
+  image right in the terminal. Double-clicking a branch goes into its
   shell: the one already running there, or a new one. Quitting can leave
   the terminals running, and they come back with their output on the next
   launch, as they do after a crash or a reinstall. The app then opens on

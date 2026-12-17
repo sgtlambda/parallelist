@@ -1,5 +1,6 @@
 import { Channel } from '@tauri-apps/api/core'
 import { FitAddon } from '@xterm/addon-fit'
+import { ImageAddon } from '@xterm/addon-image'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import { Terminal, type ITheme } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
@@ -59,7 +60,7 @@ interface Session {
   /** Typed but not yet sent: while the shell starts, or while the previous
    *  write is still in flight. */
   pending: string
-  /** Whether anything in `pending` was typed (`NOT_TYPED`). */
+  /** Whether anything in `pending` was typed. */
   pendingTyped: boolean
   /** A wheel event is being handled: what xterm sends for it isn't typing. */
   wheeling: boolean
@@ -68,13 +69,17 @@ interface Session {
 }
 
 /**
- * What xterm sends on its own while the user only looks and scrolls: focus
- * reports, and mouse reports if the program asked for them. These reach the
- * program, but aren't a reply and aren't activity. Without mouse reporting a
- * wheel in the alternate screen sends arrow keys, which only `wheeling` can
- * tell from real ones.
+ * xterm answers queries even when replaying a backlog. Forward those
+ * answers without clearing a waiting turn. A wheel in the alternate screen
+ * can send real arrow keys, which only the wheel handler can tell apart.
  */
-const NOT_TYPED = /^(?:\x1b\[[IO]|\x1b\[<\d+;\d+;\d+[Mm])+$/
+const NOT_TYPED = [
+  /^(?:\x1b\[[IO]|\x1b\[<\d+;\d+;\d+[Mm])+$/, // focus and mouse
+  /^\x1b_Gi=\d+(?:,p=\d+)?;[^\x1b]*\x1b\\$/, // Kitty graphics
+  /^\x1b\[(?:[468];\d+;\d+t|\?\d+;\d+;[\d;]+S)$/, // window, cell and graphics sizes
+  /^\x1b\[(?:\??\d+;\d+\$y|[?>][\d;]+c|\??\d+;\d+R)$/, // mode, device and cursor reports
+  /^\x1b\]1[012];rgb:[\da-f/]+\x1b\\$/i, // terminal colours
+]
 
 const sessions = new Map<string, Session>()
 
@@ -216,6 +221,14 @@ function session(path: string): Session {
   )
   const fit = new FitAddon()
   term.loadAddon(fit)
+  // Codex sends pasted previews as Kitty graphics. Keep the image cache
+  // with the session across workspace switches, bounded per running shell.
+  term.loadAddon(new ImageAddon({
+    storageLimit: 16,
+    showPlaceholder: false,
+    sixelSupport: false,
+    iipSupport: false,
+  }))
   term.loadAddon(new WebLinksAddon(link.activate, link))
   const s: Session = {
     path: key,
@@ -243,9 +256,16 @@ function session(path: string): Session {
   const syncScreen = () => el.classList.toggle('alt-screen', term.buffer.active.type === 'alternate')
   term.buffer.onBufferChange(syncScreen)
   syncScreen()
+  // Modified F3 and a cursor report can send identical bytes. A real key
+  // gets an onKey event immediately before its data.
+  let pressed: string | undefined
+  term.onKey(({ key }) => (pressed = key))
   term.onData((data) => {
-    if (s.state === 'running' || s.state === 'starting') send(s, data, !s.wheeling && !NOT_TYPED.test(data))
-    else if (s.state === 'exited' && data === '\r') void start(s)
+    const fromKey = pressed === data
+    pressed = undefined
+    if (s.state === 'running' || s.state === 'starting') {
+      send(s, data, fromKey || (!s.wheeling && !NOT_TYPED.some((report) => report.test(data))))
+    } else if (s.state === 'exited' && data === '\r') void start(s)
   })
   term.onResize(({ cols, rows }) => {
     if (s.state === 'running') void api.terminalResize(key, cols, rows).catch(() => {})
