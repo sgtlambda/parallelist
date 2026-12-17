@@ -237,6 +237,12 @@ function session(path: string): Session {
     queueMicrotask(() => (s.wheeling = false))
     return true
   })
+  // A full-screen program (Claude Code's fullscreen mode, vim, less) runs in
+  // the alternate screen, which has no scrollback: the scrollbar there is
+  // the normal screen's history beneath it, and the wheel goes to the program.
+  const syncScreen = () => el.classList.toggle('alt-screen', term.buffer.active.type === 'alternate')
+  term.buffer.onBufferChange(syncScreen)
+  syncScreen()
   term.onData((data) => {
     if (s.state === 'running' || s.state === 'starting') send(s, data, !s.wheeling && !NOT_TYPED.test(data))
     else if (s.state === 'exited' && data === '\r') void start(s)
