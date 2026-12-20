@@ -21,7 +21,7 @@ import {
 } from '../screenSearch'
 import { state } from '../store'
 import { enterTerminal } from '../terminal'
-import { useEscape } from '../useEscape'
+import DialogScrim from './DialogScrim.vue'
 
 /** Rendered at most; the query narrows it long before anyone scrolls that
  *  far. */
@@ -37,7 +37,6 @@ const modeDetail = computed(() => SCREEN_MODES.find((m) => m.id === screenMode.v
 
 const query = ref('')
 const index = ref(0)
-const input = ref<HTMLInputElement | null>(null)
 const list = ref<HTMLElement | null>(null)
 
 const search = computed(() =>
@@ -45,25 +44,17 @@ const search = computed(() =>
 )
 const results = computed(() => search.value.results)
 
-/** Whatever had the keyboard before, so dismissing hands it back — typically
- *  a terminal. Not after going to a branch: that is somewhere else. */
-let returnFocus: HTMLElement | null = null
-
 let screenTimer: ReturnType<typeof setTimeout> | undefined
 
 watch(paletteOpen, (open) => {
   if (!open) {
     clearTimeout(screenTimer)
     stopScreenSearch()
-    returnFocus?.focus()
-    returnFocus = null
     return
   }
-  returnFocus = document.activeElement as HTMLElement | null
   query.value = ''
   index.value = 0
   refreshPalette()
-  void nextTick(() => input.value?.focus())
 })
 
 /** Search the screens for the query once it has been left alone for the
@@ -113,37 +104,25 @@ function close() {
   paletteOpen.value = false
 }
 
-useEscape(() => paletteOpen.value, close)
-
-async function choose(result: Result | undefined) {
+async function choose(result: Result | undefined, shell = false) {
   if (!result) return
-  returnFocus = null
   paletteOpen.value = false
   // Once the palette is gone: a terminal shown while its scrim is up
   // doesn't take the keyboard (`mayTakeFocus`).
   await nextTick()
+  // Closing a native dialog restores focus. On a choice, release the
+  // previous search or terminal so the destination can take the keyboard.
+  const previous = document.activeElement
+  if (previous instanceof HTMLElement && !previous.closest('.scrim')) previous.blur()
   // Found for what a terminal shows: to that terminal.
   if (result.screen) {
     enterTerminal(result.entry.projectId, result.entry.branch.name, result.screen.path)
+  } else if (shell) {
+    void enterShellOf(result.entry.projectId, result.entry.branch.name)
   } else {
     goToEntry(result.entry)
     arrival.value = { projectId: result.entry.projectId, branch: result.entry.branch.name }
   }
-}
-
-/** Straight into the branch's shell, as double-clicking it in the list does. */
-function enter(result: Result | undefined) {
-  if (!result) return
-  returnFocus = null
-  paletteOpen.value = false
-  // Found for what a terminal shows: that terminal is the shell.
-  if (result.screen) {
-    void nextTick(() =>
-      enterTerminal(result.entry.projectId, result.entry.branch.name, result.screen!.path),
-    )
-    return
-  }
-  void enterShellOf(result.entry.projectId, result.entry.branch.name)
 }
 
 function move(by: number) {
@@ -169,7 +148,7 @@ function onKey(event: KeyboardEvent) {
     // The palette is gone by the time this reaches the window, whose ⌘↵
     // would then go to whatever has waited longest as well.
     event.stopPropagation()
-    enter(results.value[index.value])
+    choose(results.value[index.value], true)
   } else if (event.key === 'Enter') {
     event.preventDefault()
     choose(results.value[index.value])
@@ -187,12 +166,12 @@ function hover(i: number) {
 </script>
 
 <template>
-  <div v-if="paletteOpen" class="scrim palette-scrim" @click.self="close">
+  <DialogScrim v-if="paletteOpen" class="palette-scrim" aria-label="Go to a branch" @dismiss="close">
     <div class="modal palette">
       <div class="palette-search">
         <Icon name="search" />
         <input
-          ref="input"
+          autofocus
           v-model="query"
           :placeholder="
             screenMode !== 'off'
@@ -282,5 +261,5 @@ function hover(i: number) {
         </button>
       </div>
     </div>
-  </div>
+  </DialogScrim>
 </template>

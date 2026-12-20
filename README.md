@@ -103,6 +103,11 @@ disk.
 - **Cleanup that shows the bill first**: uncommitted changes, commits origin
   doesn't have in any form, stashes and size on disk, before anything is
   removed. A workspace git can't answer for shows as unknown, never as clean.
+  Cleanup focuses **Remove** or **Delete** only when **Would lose** says
+  **nothing** for every row. Otherwise it focuses **Cancel**.
+- **Keyboard controls in dialogs.** `Enter` activates the focused button.
+  `Tab` and `Shift+Tab` move between adjacent actions. `Escape` dismisses
+  the top dialog, keeping Settings open if you have unsaved changes.
 
 ## Requirements
 

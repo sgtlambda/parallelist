@@ -2,7 +2,7 @@
 import { ref } from 'vue'
 import { api } from '../api'
 import { state } from '../store'
-import { useEscape } from '../useEscape'
+import DialogScrim from './DialogScrim.vue'
 
 /**
  * Shown at launch when this build's terminals are held by a relay from an
@@ -10,10 +10,8 @@ import { useEscape } from '../useEscape'
  * restarts the app with a new relay; until then, terminals opened here end
  * with the app.
  */
-const props = defineProps<{ build: string | null }>()
+defineProps<{ build: string | null }>()
 const emit = defineEmits<{ (e: 'close'): void }>()
-
-useEscape(() => !!props.build && !ending.value, () => emit('close'))
 
 const ending = ref(false)
 
@@ -29,8 +27,13 @@ async function endAndRestart() {
 </script>
 
 <template>
-  <div v-if="build" class="scrim" @click.self="!ending && emit('close')">
-    <div class="modal" role="alertdialog" aria-labelledby="outdated-title">
+  <DialogScrim
+    v-if="build"
+    role="alertdialog"
+    aria-labelledby="outdated-title"
+    @dismiss="!ending && emit('close')"
+  >
+    <div class="modal">
       <div class="modal-header" data-tauri-drag-region="deep">
         <span id="outdated-title">Terminals from an older version</span>
       </div>
@@ -43,11 +46,11 @@ async function endAndRestart() {
       </div>
       <div class="modal-footer">
         <span class="spacer" />
-        <button class="btn" type="button" :disabled="ending" @click="emit('close')">Not now</button>
+        <button autofocus class="btn" type="button" :disabled="ending" @click="emit('close')">Not now</button>
         <button class="btn primary danger" type="button" :disabled="ending" @click="endAndRestart">
           End them and restart
         </button>
       </div>
     </div>
-  </div>
+  </DialogScrim>
 </template>

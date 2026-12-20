@@ -5,7 +5,7 @@ import Icon from './Icon.vue'
 import { WORKSPACE_LABELS, bytes, relativeTime, shortPath } from '../format'
 import { projectId, state } from '../store'
 import { commitsLost, impactBadges, impactSummary } from '../status'
-import { useEscape } from '../useEscape'
+import DialogScrim from './DialogScrim.vue'
 
 const props = defineProps<{
   open: boolean
@@ -16,8 +16,6 @@ const props = defineProps<{
   title: string
 }>()
 const emit = defineEmits<{ (e: 'close'): void }>()
-
-useEscape(() => props.open && !submitting.value, () => emit('close'))
 
 const impacts = ref<RemovalImpact[]>([])
 const branchImpacts = ref<BranchImpact[]>([])
@@ -30,12 +28,21 @@ const deleteBranches = ref(true)
 const loading = ref(false)
 /** Only while the tasks are being queued, which is a moment. */
 const submitting = ref(false)
+const confirmByDefault = ref(false)
 
 watch(
   () => props.open,
-  async (isOpen) => {
+  async (isOpen, _, onCleanup) => {
     if (!isOpen) return
+    // A previous opening's checks must never select or focus a removal here.
+    let stale = false
+    onCleanup(() => {
+      stale = true
+      loading.value = false
+      measuring.value = false
+    })
     const { paths, branches } = props
+    confirmByDefault.value = false
     selected.value = new Set()
     selectedBranches.value = new Set()
     impacts.value = []
@@ -49,23 +56,26 @@ watch(
         paths.length ? api.removalImpacts(id, paths) : Promise.resolve([]),
         branches.length ? api.branchImpacts(id, branches) : Promise.resolve([]),
       ])
+      if (stale) return
       impacts.value = workspaces
       branchImpacts.value = refs
-      // One item named on its own is what the user came here for. In a
-      // sweep, only the ones that cost nothing are ticked: anything still
-      // holding work — or that couldn't be checked — is listed to be
-      // noticed, not deleted by default.
+      // Only a complete list of "nothing" rows defaults to confirmation.
+      // An orphan has no warnings but says "not a git workspace".
+      const noWarnings = workspaces.filter((i) => !impactBadges(i, deleteBranches.value).length)
+      const safeBranches = refs.filter((r) => r.commitCount === 0)
+      const complete = workspaces.length === paths.length && refs.length === branches.length
+      confirmByDefault.value =
+        complete &&
+        workspaces.every((i) => i.status !== null) &&
+        noWarnings.length === workspaces.length &&
+        safeBranches.length === refs.length
+
+      // An item named on its own starts ticked even if Cancel has focus.
       const singled = branches.length + paths.length === 1
-      selected.value = new Set(
-        workspaces
-          .filter((i) => singled || impactBadges(i, deleteBranches.value).length === 0)
-          .map((i) => i.path),
-      )
-      selectedBranches.value = new Set(
-        refs.filter((r) => singled || r.commitCount === 0).map((r) => r.branch),
-      )
+      selected.value = new Set((singled ? workspaces : noWarnings).map((i) => i.path))
+      selectedBranches.value = new Set((singled ? refs : safeBranches).map((r) => r.branch))
     } finally {
-      loading.value = false
+      if (!stale) loading.value = false
     }
 
     if (paths.length === 0) return
@@ -73,10 +83,9 @@ watch(
     measuring.value = true
     try {
       const measured = await api.workspaceSizes(paths)
-      // The dialog may have been closed and reopened meanwhile.
-      if (props.open) sizes.value = measured
+      if (!stale) sizes.value = measured
     } finally {
-      measuring.value = false
+      if (!stale) measuring.value = false
     }
   },
 )
@@ -160,7 +169,12 @@ async function remove() {
 </script>
 
 <template>
-  <div v-if="open" class="scrim" @click.self="!submitting && emit('close')">
+  <DialogScrim
+    v-if="open"
+    :aria-label="title"
+    :pending="loading"
+    @dismiss="!submitting && emit('close')"
+  >
     <form class="modal wide" @submit.prevent="remove">
       <div class="modal-header" data-tauri-drag-region="deep">
         <span>{{ title }}</span>
@@ -294,10 +308,17 @@ async function remove() {
 
       <div class="modal-footer">
         <span class="spacer" />
-        <button type="button" class="btn" :disabled="submitting" @click="emit('close')">
+        <button
+          type="button"
+          class="btn"
+          :autofocus="!loading && !confirmByDefault"
+          :disabled="submitting"
+          @click="emit('close')"
+        >
           Cancel
         </button>
         <button
+          :autofocus="confirmByDefault"
           type="submit"
           class="btn primary danger"
           :disabled="submitting || loading || !chosenCount"
@@ -306,5 +327,5 @@ async function remove() {
         </button>
       </div>
     </form>
-  </div>
+  </DialogScrim>
 </template>

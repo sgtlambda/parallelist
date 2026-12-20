@@ -1672,6 +1672,27 @@ code,
    buttons sit at the bottom right on the same background. Chosen in the
    sandbox over a translucent alert-style panel and a Spotlight-style one
    (`src/sandbox/dialogDesigns.css`). */
+/* The dialog fills the window. The scrim itself draws the dimming so a
+   click outside the sheet still lands on it. */
+dialog.scrim {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: none;
+  color: inherit;
+  outline: none;
+}
+
+dialog.scrim::backdrop {
+  background: transparent;
+}
+
+dialog.scrim:not([open]) {
+  display: none;
+}
+
 .scrim {
   position: fixed;
   inset: 0;
@@ -1716,7 +1737,7 @@ code,
 }
 
 /* A form or a question is a narrow sheet. */
-:is(form.modal:not(.wide), .modal[role='alertdialog']) {
+:is(form.modal:not(.wide), [role='alertdialog'] > .modal) {
   max-width: 500px;
 }
 
@@ -1780,6 +1801,12 @@ form.modal:not(.wide) .modal-body {
 .modal-footer .btn:hover {
   background: var(--control-on);
   filter: brightness(0.97);
+}
+
+/* A dialog opened with the mouse also needs to show what Enter does. */
+:is(.modal-footer, .settings-foot) .btn:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .modal-footer .btn:active {

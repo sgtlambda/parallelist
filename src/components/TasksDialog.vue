@@ -17,16 +17,11 @@ import {
 import { openTargetsFor, state } from '../store'
 import { openTaskIn, targetBusy, targetTitle } from '../openIn'
 import type { OpenTarget } from '../api'
-import { useEscape } from '../useEscape'
+import DialogScrim from './DialogScrim.vue'
 
 const emit = defineEmits<{ (e: 'error', message: string): void }>()
 
 const task = computed(() => taskById(selectedTaskId.value))
-
-useEscape(
-  () => tasksOpen.value,
-  () => (tasksOpen.value = false),
-)
 
 const logEl = ref<HTMLElement | null>(null)
 
@@ -99,7 +94,7 @@ async function reveal(t: LiveTask) {
 </script>
 
 <template>
-  <div v-if="tasksOpen" class="scrim" @click.self="tasksOpen = false">
+  <DialogScrim v-if="tasksOpen" aria-label="Tasks" @dismiss="tasksOpen = false">
     <div class="modal tasks-modal">
       <div class="modal-header" data-tauri-drag-region="deep">
         <span>Tasks</span>
@@ -173,8 +168,8 @@ async function reveal(t: LiveTask) {
         </template>
         <span class="spacer" />
         <button v-if="task?.attention" class="btn" @click="dismissTask(task.id)">Dismiss</button>
-        <button class="btn" @click="tasksOpen = false">Close</button>
+        <button autofocus class="btn" @click="tasksOpen = false">Close</button>
       </div>
     </div>
-  </div>
+  </DialogScrim>
 </template>

@@ -409,6 +409,16 @@ redundant complexity and are not.
   only the review step; confirming queues one task per item and closes. The
   card stays, marked "removing", until the refresh drops it, and comes back
   to life with "removal failed" if the task fails.
+  Focus Remove or Delete only when “Would lose” says “nothing” for every
+  row, including branches. Otherwise focus Cancel. Choose once when the
+  impacts arrive, without waiting for sizes or moving focus as they arrive.
+- **Dialogs use `DialogScrim.vue`.** Mount it with `v-if`, handle
+  `@dismiss` for Escape and clicks outside, and put `autofocus` on the
+  initial field or button. The native dialog keeps the keyboard away from
+  the window behind it. Enter activates the focused control. For an
+  asynchronous choice, pass `pending` until the default is known. WebKit
+  can skip buttons when tabbing and can close Settings on a second Escape
+  despite unsaved edits, so the wrapper handles those keys.
 - **`src/status.ts` is the only place a workspace-state badge is defined.**
   The branch list, the workspace card and Cleanup each used to spell their
   own, and drifted: the list said "uncommitted" for unpushed commits while

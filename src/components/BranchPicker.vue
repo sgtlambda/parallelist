@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import Icon from './Icon.vue'
 import type { Issue } from '../api'
 import {
@@ -171,13 +171,10 @@ function issueAge(issue: Issue): string {
   return relativeTime(Date.parse(issue.updatedAt) / 1000)
 }
 
-function focus() {
-  input.value?.focus()
+onMounted(() => {
   // Nothing to edit yet, so straight to what there is to pick from.
   if (!text.value.trim()) show()
-}
-
-defineExpose({ focus })
+})
 </script>
 
 <template>
@@ -185,6 +182,7 @@ defineExpose({ focus })
     <div class="picker-field">
       <input
         id="branch"
+        autofocus
         ref="input"
         v-model="text"
         spellcheck="false"
