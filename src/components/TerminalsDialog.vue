@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { api, type OtherBuild, type TerminalInfo } from '../api'
 import TerminalMark from './TerminalMark.vue'
 import { ago, basename, splitWorkspaceName } from '../format'
@@ -13,7 +13,7 @@ import {
   terminalRank,
   waitingOn,
 } from '../terminalState'
-import { useEscape } from '../useEscape'
+import DialogScrim from './DialogScrim.vue'
 
 /**
  * Every running terminal, across all projects, to end any number of them at
@@ -25,8 +25,6 @@ import { useEscape } from '../useEscape'
  */
 const props = defineProps<{ open: boolean }>()
 const emit = defineEmits<{ (e: 'close'): void }>()
-
-useEscape(() => props.open, () => emit('close'))
 
 /** Keys of the ticked rows: a path for this build's terminals, and
  *  `build \n id` for another build's (`*` for the whole of one that can't
@@ -231,8 +229,6 @@ async function load() {
   }
 }
 
-const modal = ref<HTMLElement | null>(null)
-
 watch(
   () => props.open,
   (isOpen) => {
@@ -244,15 +240,11 @@ watch(
     void load()
     // A program started or ended meanwhile; one `ps` for all of them.
     poll = window.setInterval(load, 3000)
-    // Opened from the menu, the keyboard is still in the terminal behind:
-    // ⌘A would select its text, and Return would submit a half-typed prompt.
-    void nextTick(() => modal.value?.focus())
   },
   { immediate: true },
 )
 
-/** ⌘A ticks every row. On the window, as Escape is (`useEscape`): a press on
- *  a row's checkbox, or nowhere in particular, still counts. */
+/** ⌘A ticks every row, even when no checkbox has focus. */
 function onKey(event: KeyboardEvent) {
   if (!props.open || !event.metaKey || event.key !== 'a') return
   event.preventDefault()
@@ -309,8 +301,8 @@ const plural = (n: number) => (n === 1 ? '1 terminal' : `${n} terminals`)
 </script>
 
 <template>
-  <div v-if="open" class="scrim" @click.self="emit('close')">
-    <div ref="modal" class="modal terminals" role="dialog" aria-labelledby="terminals-title" tabindex="-1">
+  <DialogScrim v-if="open" aria-labelledby="terminals-title" @dismiss="emit('close')">
+    <div class="modal terminals">
       <div class="modal-header" data-tauri-drag-region="deep">
         <span id="terminals-title">Terminals</span>
         <span class="spacer" />
@@ -391,7 +383,7 @@ const plural = (n: number) => (n === 1 ? '1 terminal' : `${n} terminals`)
           Ending a terminal hangs up on its shell and everything running in it.
         </span>
         <span class="spacer" />
-        <button type="button" class="btn" @click="emit('close')">Cancel</button>
+        <button autofocus type="button" class="btn" @click="emit('close')">Cancel</button>
         <button
           type="button"
           class="btn primary danger"
@@ -402,15 +394,10 @@ const plural = (n: number) => (n === 1 ? '1 terminal' : `${n} terminals`)
         </button>
       </div>
     </div>
-  </div>
+  </DialogScrim>
 </template>
 
 <style scoped>
-/* Focused only to take the keyboard from the terminal behind it. */
-.terminals:focus {
-  outline: none;
-}
-
 .terminals input[type='checkbox'] {
   width: 14px;
   height: 14px;

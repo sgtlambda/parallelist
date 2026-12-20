@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import BranchPicker from './BranchPicker.vue'
 import Icon from './Icon.vue'
 import type { Issue, OpenTarget } from '../api'
@@ -18,7 +18,7 @@ import {
 } from '../newWorkspace'
 import { isActive, normalizePath, tasks } from '../tasks'
 import { openTargetsFor, project, projectId } from '../store'
-import { useEscape } from '../useEscape'
+import DialogScrim from './DialogScrim.vue'
 
 /** `initialBranch` fills the branch field: the selected branch from its
  *  workspace cards, empty from the branch list's "+". */
@@ -30,17 +30,11 @@ const branch = ref('')
 const name = computed(() => branchName(branch.value))
 /** The issue the branch was picked for: its number leads the directory. */
 const issue = ref<Issue | null>(null)
-const picker = ref<InstanceType<typeof BranchPicker> | null>(null)
 const path = ref('')
 const mode = ref<'worktree' | 'clone'>('worktree')
 const steps = ref<string[]>([])
 const runTargets = ref<string[]>([])
 const conflict = ref<{ branch: string; path: string } | null>(null)
-
-useEscape(
-  () => props.open,
-  () => emit('close'),
-)
 
 /** The row for the branch as typed, not the selected one: the field can name
  *  any branch, or one that doesn't exist yet and so has no PR. */
@@ -84,9 +78,6 @@ watch(
     // What a double-click on a branch with no workspace makes, unchanged.
     steps.value = defaultSteps(projectId.value)
     runTargets.value = defaultTargets(projectId.value)
-    // Focus is what lets Enter submit; prefilled or not, the branch field
-    // is where it belongs.
-    void nextTick(() => picker.value?.focus())
     await loadPlan()
   },
 )
@@ -177,7 +168,7 @@ async function start() {
 </script>
 
 <template>
-  <div v-if="open" class="scrim" @click.self="emit('close')">
+  <DialogScrim v-if="open" aria-label="New workspace" @dismiss="emit('close')">
     <form class="modal" @submit.prevent="submit">
       <div class="modal-header" data-tauri-drag-region="deep">
         <span>New workspace</span>
@@ -189,7 +180,6 @@ async function start() {
         <div class="field">
           <label for="branch">Branch</label>
           <BranchPicker
-            ref="picker"
             v-model="branch"
             v-model:issue="issue"
             :project-id="projectId"
@@ -263,5 +253,5 @@ async function start() {
         </button>
       </div>
     </form>
-  </div>
+  </DialogScrim>
 </template>

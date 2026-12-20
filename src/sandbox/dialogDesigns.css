@@ -104,12 +104,12 @@
   background: color-mix(in srgb, var(--text) 9%, transparent);
 }
 
-.dlg-alert .modal[role='alertdialog'] {
+.dlg-alert [role='alertdialog'] > .modal {
   max-width: 272px;
   text-align: center;
 }
 
-.dlg-alert .modal[role='alertdialog']::before {
+.dlg-alert [role='alertdialog'] > .modal::before {
   content: '';
   align-self: center;
   width: 64px;
@@ -118,28 +118,28 @@
   background: url('../../src-tauri/icons/icon.svg') center / contain no-repeat;
 }
 
-.dlg-alert .modal[role='alertdialog'] .modal-header {
+.dlg-alert [role='alertdialog'] > .modal .modal-header {
   padding-top: 12px;
 }
 
-.dlg-alert .modal[role='alertdialog'] .modal-body {
+.dlg-alert [role='alertdialog'] > .modal .modal-body {
   padding: 4px 18px 6px;
   font-size: 11px;
   line-height: 1.45;
 }
 
-.dlg-alert .modal[role='alertdialog'] .modal-footer {
+.dlg-alert [role='alertdialog'] > .modal .modal-footer {
   flex-direction: column-reverse;
   align-items: stretch;
   gap: 8px;
   padding: 10px 16px 16px;
 }
 
-.dlg-alert .modal[role='alertdialog'] .modal-footer .spacer {
+.dlg-alert [role='alertdialog'] > .modal .modal-footer .spacer {
   display: none;
 }
 
-.dlg-alert .modal[role='alertdialog'] .btn {
+.dlg-alert [role='alertdialog'] > .modal .btn {
   height: 28px;
   border-radius: 7px;
 }
@@ -312,7 +312,7 @@
   color: var(--text-dim);
 }
 
-.dlg-float .modal[role='alertdialog'] .modal-body {
+.dlg-float [role='alertdialog'] > .modal .modal-body {
   color: var(--text-dim);
   line-height: 1.5;
 }

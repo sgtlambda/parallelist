@@ -5,7 +5,7 @@ import { shortPath, templatePath } from '../format'
 import { modelNote as noteFor, screenStatus } from '../screenSearch'
 import { refresh, saveConfig, state } from '../store'
 import { THEMES, gammaOf, showTheme, withGamma, type Palette, type Scheme } from '../themes'
-import { useEscape } from '../useEscape'
+import DialogScrim from './DialogScrim.vue'
 import GammaSlider from './GammaSlider.vue'
 import Icon from './Icon.vue'
 import OpenTargetList from './OpenTargetList.vue'
@@ -26,10 +26,6 @@ const error = ref<string | null>(null)
 const nudge = ref(0)
 const form = ref<HTMLFormElement | null>(null)
 const body = ref<HTMLElement | null>(null)
-
-// Esc is a stray key as often as a click beside the window is a stray click,
-// so it closes on the same terms (`dismiss`); Cancel is the way to discard.
-useEscape(() => props.open, () => dismiss())
 
 /** Lower bounds of the General numbers, used by both the inputs and `save`. */
 const MIN = { fetchIntervalSecs: 30, prRefreshSecs: 30, activeDays: 1 }
@@ -188,13 +184,10 @@ function onKey(event: KeyboardEvent) {
 </script>
 
 <template>
-  <div v-if="open && draft" class="scrim settings-scrim" @click.self="dismiss">
+  <DialogScrim v-if="open && draft" class="settings-scrim" aria-label="Settings" @dismiss="dismiss">
     <form
       ref="form"
       class="settings"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Settings"
       @submit.prevent="save"
       @keydown="onKey"
     >
@@ -575,12 +568,12 @@ function onKey(event: KeyboardEvent) {
             >Unsaved changes</span
           >
           <span class="spacer" />
-          <button type="button" class="btn" @click="emit('close')">Cancel</button>
+          <button autofocus type="button" class="btn" @click="emit('close')">Cancel</button>
           <button type="submit" class="btn primary" :disabled="saving || !dirty" title="Save (⌘S)">
             Save
           </button>
         </footer>
       </section>
     </form>
-  </div>
+  </DialogScrim>
 </template>

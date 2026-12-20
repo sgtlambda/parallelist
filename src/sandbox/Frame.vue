@@ -24,7 +24,7 @@ const listeners = computed(() => {
   const names = Array.isArray(declared) ? declared : Object.keys(declared ?? {})
   return Object.fromEntries(
     names.map((name) => [
-      `on${name[0].toUpperCase()}${name.slice(1)}`,
+      name,
       (...args: unknown[]) => {
         log('emit', name, args)
         if (name === 'close' && 'open' in bound) bound.open = false
