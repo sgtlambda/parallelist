@@ -345,7 +345,7 @@ export const api = {
   openLink: (url: string) => invoke<void>('open_link', { url }),
   /** Quit once the user has confirmed: ending every terminal, or leaving
    *  them running in the relay for the next launch. */
-  quit: (endTerminals: boolean) => invoke<void>('quit_app', { endTerminals }),
+  quit: (endTerminals: boolean, view?: TerminalView) => invoke<void>('quit_app', { endTerminals, view }),
   /** The build whose older relay holds this build's terminals, found at
    *  startup, or null. */
   relayOutdated: () => invoke<string | null>('relay_outdated'),
@@ -380,6 +380,7 @@ export const api = {
     cols: number,
     rows: number,
     channel: Channel<TerminalMessage>,
+    attachOnly: boolean,
   ) =>
     invoke<{ started: boolean; terminal: TerminalInfo }>('terminal_open', {
       projectId,
@@ -388,6 +389,7 @@ export const api = {
       cols,
       rows,
       channel,
+      attachOnly,
     }),
   /** Resolves to when the terminal was last active, which typing makes now. */
   terminalWrite: (path: string, data: string, typed: boolean) =>
@@ -395,12 +397,8 @@ export const api = {
   terminalResize: (path: string, cols: number, rows: number) =>
     invoke<void>('terminal_resize', { path, cols, rows }),
   terminalClose: (path: string) => invoke<void>('terminal_close', { path }),
-  terminalList: () => invoke<TerminalInfo[]>('terminal_list'),
-  /** The terminal that was on screen when the last app quit and left it
-   *  running, once, at startup; else null. */
-  terminalRestoredView: () => invoke<TerminalInfo | null>('terminal_restored_view'),
-  /** The terminal on screen in the focused window, or null. */
-  terminalViewing: (path: string | null) => invoke<void>('terminal_viewing', { path }),
+  terminalList: () => invoke<[TerminalView | null, TerminalInfo[]]>('terminal_list'),
+  terminalViewing: (view: TerminalView) => invoke<void>('terminal_viewing', { view }),
   /** What the Claude Code in a workspace's terminal last asked, read from
    *  its transcript, or null. */
   terminalQuestion: (path: string) => invoke<string | null>('terminal_question', { path }),
@@ -441,6 +439,20 @@ export type TerminalMarkKind = 'unread' | 'blocked' | 'clear' | 'snooze'
  *  it went without one: with the relay, or to another window of this build. */
 export type TerminalMessage = ArrayBuffer | { exit: number } | { ended: 'relay' | 'moved' }
 
+/** Window state only. The live terminals supply the marks, ages and homes. */
+export interface TerminalView {
+  terminal: string | null
+  overview: { projectId: string; path: string | null; branch: string } | null
+  place: number | null
+  shown: string[]
+  background: string[]
+}
+
+/** A slow relay can deliver its first snapshot after terminalList. */
+export function onTerminalRestored(handler: (view: TerminalView) => void) {
+  return listen<TerminalView>('terminal-restored', (e) => handler(e.payload))
+}
+
 export interface TerminalInfo {
   path: string
   /** Its home, as the shell started: the project, and the branch and kind of
@@ -461,6 +473,7 @@ export interface TerminalInfo {
   /** When it started waiting for the user — blocked or ready — in epoch
    *  milliseconds, or null while it isn't. What orders the attention queue. */
   waitingSince: number | null
+  workingSince: number | null
   /** What the program says along with its status: Claude Code sends what
    *  it is doing while `working`. A finished turn has none; what it asked
    *  is `terminalQuestion`. */

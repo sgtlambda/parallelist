@@ -65,6 +65,7 @@ export function terminals(
       status: t.status ?? null,
       ready: t.ready ?? false,
       activeAt: at,
+      workingSince: t.status === 'working' ? at : null,
       waitingSince: t.status === 'blocked' || t.ready ? at : null,
       message: t.message ?? null,
     }

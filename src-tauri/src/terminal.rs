@@ -132,6 +132,8 @@ pub struct TerminalInfo {
     /// When it started waiting for the user, blocked or ready, in epoch
     /// milliseconds; `None` while it isn't.
     pub waiting_since: Option<u64>,
+    /// Typing moves active_at even during a long-running turn.
+    pub working_since: Option<u64>,
     /// What the program says along with its status (OSC 7501's `msg`):
     /// Claude Code sends what it is doing while `working`. `done` carries
     /// none, so what a finished turn asks comes from `transcript` instead.
@@ -177,6 +179,8 @@ pub enum TerminalEvent<'a> {
     /// The status changed, or the terminal is newly known; `info.status` is
     /// the new one.
     Status(&'a TerminalInfo),
+    /// The first snapshot arrived after the window opened.
+    Restored(&'a View),
 }
 
 struct Output {
@@ -227,6 +231,9 @@ struct Terminal {
     /// else is running, so no program status can be current.
     shell_pid: Mutex<Option<i32>>,
     status: Mutex<Status>,
+    /// Serialize checkpoints for this pty. A status racing quit must
+    /// either go out before the final view, or carry that view itself.
+    saved_pane: Mutex<Pane>,
     /// Registered, but the host hasn't said yet whether it started a shell.
     pending: AtomicBool,
     /// While pending, another open took it over and is waiting on it too.
@@ -247,6 +254,7 @@ struct Status {
     ready: bool,
     active_at: u64,
     waiting_since: Option<u64>,
+    working_since: Option<u64>,
     /// The process leading the foreground, as last logged.
     leader: Option<i32>,
     /// The last entry of the host's log applied.
@@ -257,6 +265,11 @@ impl Status {
     /// Start the wait when it begins and end it when it does, after
     /// anything that changes `state` or `ready`.
     fn settle(&mut self, at: u64) {
+        if self.state.as_deref() == Some("working") {
+            self.working_since.get_or_insert(at);
+        } else {
+            self.working_since = None;
+        }
         let waiting = self.ready || self.state.as_deref() == Some("blocked");
         if !waiting {
             self.waiting_since = None;
@@ -365,43 +378,91 @@ impl Status {
     }
 }
 
-/// What a terminal keeps with its pty in the host, as its checkpoint, so the
-/// next app to attach knows where it belongs and what its status was.
+/// What the window shows. This is separate from the status log: a place
+/// held by the card on screen isn't a wait, and never creates a mark.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct View {
+    pub terminal: Option<String>,
+    pub overview: Option<OverviewSelection>,
+    pub place: Option<u64>,
+    pub shown: Vec<String>,
+    /// Selected workspaces in projects other than the one on screen.
+    pub background: Vec<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OverviewSelection {
+    pub project_id: String,
+    pub path: Option<String>,
+    pub branch: String,
+}
+
+/// Each pty carries only its own place in the window. If it exits while
+/// away, its view goes with it. An overview belongs to no particular pty,
+/// so any survivor can bring it back.
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Pane {
+    on_screen: bool,
+    place: Option<u64>,
+    order: Option<usize>,
+    selected: bool,
+    overview: Option<OverviewSelection>,
+}
+
+impl View {
+    fn pane(&self, path: &str) -> Pane {
+        let on_screen = self.terminal.as_deref() == Some(path);
+        Pane {
+            on_screen,
+            place: self.place.filter(|_| on_screen),
+            order: self.shown.iter().position(|p| p == path),
+            selected: self.background.iter().any(|p| p == path),
+            overview: self.overview.clone(),
+        }
+    }
+}
+
+/// Opaque to the relay, including relays started by older builds. Keep
+/// on_screen at the top level so their checkpoints still open correctly.
 #[derive(Serialize, Deserialize)]
 struct Kept {
     home: Home,
     status: Status,
-    /// On screen when the app quit and left it running: the next app opens
-    /// on it.
-    #[serde(default)]
-    on_screen: bool,
+    #[serde(flatten)]
+    pane: Pane,
 }
 
 /// Where a terminal the host describes belongs, and its status as of now:
 /// its checkpoint with every entry since applied.
-fn fold(survivor: &Survivor) -> (Home, Status, bool) {
+fn fold(survivor: &Survivor) -> (Home, Status, Pane) {
     let kept: Option<Kept> = survivor
         .checkpoint
         .as_ref()
         .and_then(|c| serde_json::from_value(c.state.clone()).ok());
-    let (home, mut status, on_screen) = match kept {
-        Some(kept) => (kept.home, kept.status, kept.on_screen),
+    let (home, mut status, pane) = match kept {
+        Some(kept) => (kept.home, kept.status, kept.pane),
         None => (
             Home::unknown(),
             Status {
                 active_at: now_ms(),
                 ..Status::default()
             },
-            false,
+            Pane::default(),
         ),
     };
+    // Older checkpoints only had active_at. Use it before replaying
+    // typing, which would otherwise put this turn at the back.
+    status.settle(status.active_at);
     if let Some(checkpoint) = &survivor.checkpoint {
         status.seq = status.seq.max(checkpoint.seq);
     }
     for entry in &survivor.entries {
         status.apply(entry, survivor.shell_pid);
     }
-    (home, status, on_screen)
+    (home, status, pane)
 }
 
 impl Terminal {
@@ -412,6 +473,7 @@ impl Terminal {
             ready: status.ready,
             active_at: status.active_at,
             waiting_since: status.waiting_since,
+            working_since: status.working_since,
             message: status.message.clone(),
             ..self.info.clone()
         }
@@ -419,8 +481,8 @@ impl Terminal {
 
     /// A terminal as the host describes it, with its output and status
     /// caught up.
-    fn from_survivor(host: &Arc<dyn Host>, survivor: Survivor) -> (Arc<Terminal>, bool) {
-        let (home, status, on_screen) = fold(&survivor);
+    fn from_survivor(host: &Arc<dyn Host>, survivor: Survivor) -> (Arc<Terminal>, Pane) {
+        let (home, status, pane) = fold(&survivor);
         let received = survivor.offset + survivor.backlog.len() as u64;
         let term = Arc::new(Terminal {
             id: survivor.id,
@@ -431,6 +493,7 @@ impl Terminal {
                 ready: false,
                 active_at: 0,
                 waiting_since: None,
+                working_since: None,
                 message: None,
             },
             host: Arc::clone(host),
@@ -442,12 +505,13 @@ impl Terminal {
             }),
             shell_pid: Mutex::new(survivor.shell_pid),
             status: Mutex::new(status),
+            saved_pane: Mutex::default(),
             pending: AtomicBool::new(false),
             shared_open: AtomicBool::new(false),
             close_asked: AtomicBool::new(false),
             size: Mutex::new(None),
         });
-        (term, on_screen)
+        (term, pane)
     }
 
     /// Apply an entry of its log. Returns whether anything shown changed.
@@ -499,13 +563,17 @@ impl Terminal {
     /// Save where it belongs and its status with the pty, as covering every
     /// entry applied so far, saying whether it is the terminal on screen as
     /// the app quits.
-    fn save(&self, on_screen: bool) {
+    fn save(&self, pane: Option<Pane>) {
+        let mut saved = self.saved_pane.lock().unwrap();
+        if let Some(pane) = pane {
+            *saved = pane;
+        }
         let status = self.status.lock().unwrap().clone();
         let seq = status.seq;
         let kept = Kept {
             home: self.info.home.clone(),
             status,
-            on_screen,
+            pane: saved.clone(),
         };
         if let Ok(value) = serde_json::to_value(kept) {
             self.host.checkpoint(&self.id, seq, value);
@@ -515,10 +583,21 @@ impl Terminal {
     /// Hand the terminal to `sink`, replaying its backlog first. Whoever
     /// was attached is replaced: a webview since reloaded, or one that's
     /// about to be.
-    fn attach(&self, sink: Sink) {
-        let mut output = self.output.lock().unwrap();
-        let alive = output.backlog.is_empty() || sink(Chunk::Data(output.backlog.clone()));
-        output.sink = alive.then_some(sink);
+    fn attach(&self, sink: Sink, size: PtySize) -> Result<Opened, String> {
+        {
+            let mut output = self.output.lock().unwrap();
+            if output.exited {
+                return Err("The terminal has exited".into());
+            }
+            if self.pending.load(Ordering::SeqCst) {
+                self.shared_open.store(true, Ordering::SeqCst);
+            }
+            let alive = output.backlog.is_empty() || sink(Chunk::Data(output.backlog.clone()));
+            output.sink = alive.then_some(sink);
+        }
+        *self.size.lock().unwrap() = Some(size);
+        let _ = self.host.resize(&self.id, size);
+        Ok(Opened { started: false, terminal: self.info() })
     }
 }
 
@@ -532,19 +611,11 @@ struct Inner {
     /// any of them, and a shell that exits meanwhile has no sink to report
     /// through.
     hook: Option<Hook>,
-    /// The terminal on screen, focused window or not. Switching to another
-    /// app is not leaving it. Only `reap` and `keep_view` care; nothing about
-    /// a terminal's status follows from being looked at.
-    shown: Mutex<Option<String>>,
-    /// The terminal that was on screen when the last app quit, until the
-    /// webview asks for it (`take_restored_view`).
-    restored_view: Mutex<Option<String>>,
+    /// Seeded before the first event can reap a removed workspace, then
+    /// kept current by the webview, including across webview reloads.
+    view: Mutex<View>,
     /// Another window of this build took the terminals over.
     moved: AtomicBool,
-    /// Quitting and keeping the terminals, with this one on screen: every
-    /// save from now on says so, or a status arriving while the app quits
-    /// would save over it.
-    kept_view: Mutex<Option<String>>,
 }
 
 impl Inner {
@@ -561,8 +632,7 @@ impl Inner {
         if let Some(hook) = &self.hook {
             hook(TerminalEvent::Status(&term.info()));
         }
-        let on_screen = self.kept_view.lock().unwrap().as_deref() == Some(term.info.path.as_str());
-        term.save(on_screen);
+        term.save(None);
     }
 
     fn on_event(&self, event: pty::Event) {
@@ -578,7 +648,7 @@ impl Inner {
                     self.changed(&term);
                     // Claude Code finishing the turn in which it removed its
                     // own worktree, typically.
-                    if term.outlived(self.shown.lock().unwrap().as_deref()) {
+                    if term.outlived(self.view.lock().unwrap().terminal.as_deref()) {
                         term.hang_up();
                     }
                 }
@@ -620,16 +690,22 @@ impl Inner {
     }
 
     /// Take in a terminal the host has and the registry doesn't, in place of
-    /// whatever the registry has for its path. Returns whether the terminal
-    /// was on screen when the last app quit.
-    fn adopt(&self, survivor: Survivor) -> bool {
+    /// whatever the registry has for its path. Only a newly adopted
+    /// terminal can bring back a view. Reconnecting to one we already
+    /// hold must never rewind navigation.
+    fn adopt(&self, survivor: Survivor) -> Option<Pane> {
         if let Some(known) = self.find(&survivor.id) {
             if known.catch_up(&survivor) {
                 self.changed(&known);
             }
-            return false;
+            return None;
         }
-        let (term, on_screen) = Terminal::from_survivor(&self.host, survivor);
+        let (term, pane) = Terminal::from_survivor(&self.host, survivor);
+        // A refresh can run concurrently with a late first snapshot.
+        // Protect the visible shell before making it available to reap.
+        if pane.on_screen {
+            self.view.lock().unwrap().terminal = Some(term.info.path.clone());
+        }
         let replaced = self
             .by_path
             .lock()
@@ -647,7 +723,38 @@ impl Inner {
         if let Some(hook) = &self.hook {
             hook(TerminalEvent::Status(&term.info()));
         }
-        on_screen
+        Some(pane)
+    }
+
+    fn restore(&self, survivors: Vec<Survivor>) {
+        let mut view = View::default();
+        let mut shown = Vec::new();
+        for survivor in survivors {
+            let path = key(&survivor.path);
+            let Some(pane) = self.adopt(survivor) else { continue };
+            if let Some(order) = pane.order {
+                shown.push((order, path.clone()));
+            }
+            if pane.selected {
+                view.background.push(path.clone());
+            }
+            if pane.on_screen {
+                view.terminal = Some(path);
+                view.place = pane.place;
+            }
+            if pane.overview.is_some() {
+                view.overview = pane.overview;
+            }
+        }
+        if view.terminal.is_none() && view.overview.is_none() && shown.is_empty() && view.background.is_empty() {
+            return;
+        }
+        shown.sort();
+        view.shown = shown.into_iter().map(|(_, path)| path).collect();
+        *self.view.lock().unwrap() = view.clone();
+        if let Some(hook) = &self.hook {
+            hook(TerminalEvent::Restored(&view));
+        }
     }
 
     /// After a reconnect: keep the terminals the host still has, catching
@@ -676,9 +783,7 @@ impl Inner {
             };
             self.exited(&id, why);
         }
-        for survivor in snapshot.terminals {
-            self.adopt(survivor);
-        }
+        self.restore(snapshot.terminals);
     }
 }
 
@@ -694,6 +799,7 @@ pub fn describe(survivor: &Survivor) -> TerminalInfo {
         ready: status.ready,
         active_at: status.active_at,
         waiting_since: status.waiting_since,
+        working_since: status.working_since,
         message: status.message,
     }
 }
@@ -738,17 +844,10 @@ impl Terminals {
             host: Arc::clone(&host),
             by_path: Mutex::default(),
             hook,
-            shown: Mutex::default(),
-            restored_view: Mutex::default(),
+            view: Mutex::default(),
             moved: AtomicBool::new(false),
-            kept_view: Mutex::default(),
         });
-        for survivor in snapshot.terminals {
-            let path = key(&survivor.path);
-            if inner.adopt(survivor) {
-                *inner.restored_view.lock().unwrap() = Some(path);
-            }
-        }
+        inner.restore(snapshot.terminals);
         let weak = Arc::downgrade(&inner);
         host.set_sink(Arc::new(move |event| {
             if let Some(inner) = weak.upgrade() {
@@ -804,6 +903,12 @@ impl Terminals {
         cmd
     }
 
+    /// Reattach a listed shell without ever starting a replacement if
+    /// it exited between the listing and the pane mounting.
+    pub fn attach(&self, path: &str, size: PtySize, sink: Sink) -> Result<Opened, String> {
+        self.get(path)?.attach(sink, size)
+    }
+
     /// Attach `sink` to the workspace's terminal, starting one with `command`
     /// if there is none, at `home`; one already running keeps its own. The
     /// backlog of an existing terminal is replayed into the sink before
@@ -822,19 +927,8 @@ impl Terminals {
         let key = key(path);
         let mut map = self.inner.by_path.lock().unwrap();
         if let Some(term) = map.get(&key).cloned() {
-            if !term.output.lock().unwrap().exited {
-                drop(map);
-                if term.pending.load(Ordering::SeqCst) {
-                    term.shared_open.store(true, Ordering::SeqCst);
-                }
-                term.attach(sink);
-                *term.size.lock().unwrap() = Some(size);
-                let _ = self.inner.host.resize(&term.id, size);
-                return Ok(Opened {
-                    started: false,
-                    terminal: term.info(),
-                });
-            }
+            drop(map);
+            return term.attach(sink, size);
         }
 
         if !Path::new(path).is_dir() {
@@ -850,7 +944,7 @@ impl Terminals {
         let state = serde_json::to_value(Kept {
             home: home.clone(),
             status: status.clone(),
-            on_screen: false,
+            pane: Pane::default(),
         })
         .map_err(|e| e.to_string())?;
         let term = Arc::new(Terminal {
@@ -862,6 +956,7 @@ impl Terminals {
                 ready: false,
                 active_at: 0,
                 waiting_since: None,
+                working_since: None,
                 message: None,
             },
             host: Arc::clone(&self.inner.host),
@@ -873,6 +968,7 @@ impl Terminals {
             }),
             shell_pid: Mutex::default(),
             status: Mutex::new(status),
+            saved_pane: Mutex::default(),
             pending: AtomicBool::new(true),
             shared_open: AtomicBool::new(false),
             close_asked: AtomicBool::new(false),
@@ -905,16 +1001,8 @@ impl Terminals {
                 // webview goes to it.
                 forget();
                 let existing = self.inner.find(&id).ok_or("the terminal relay lost the terminal")?;
-                let sink = term.output.lock().unwrap().sink.take();
-                if let Some(sink) = sink {
-                    existing.attach(sink);
-                }
-                *existing.size.lock().unwrap() = Some(size);
-                let _ = self.inner.host.resize(&existing.id, size);
-                Ok(Opened {
-                    started: false,
-                    terminal: existing.info(),
-                })
+                let sink = term.output.lock().unwrap().sink.take().ok_or("The terminal has exited")?;
+                existing.attach(sink, size)
             }
             Err(e) => {
                 forget();
@@ -995,11 +1083,9 @@ impl Terminals {
 
     /// Quitting and leaving the terminals running: save each, saying which
     /// one is on screen, for the next app to open on.
-    pub fn keep_view(&self) {
-        let shown = self.inner.shown.lock().unwrap().clone();
-        self.inner.kept_view.lock().unwrap().clone_from(&shown);
+    pub fn keep_view(&self, view: &View) {
         for term in self.inner.all() {
-            term.save(shown.as_deref() == Some(term.info.path.as_str()));
+            term.save(Some(view.pane(&term.info.path)));
         }
     }
 
@@ -1009,13 +1095,8 @@ impl Terminals {
         self.inner.host.flush();
     }
 
-    /// The terminal that was on screen when the last app quit, if it is
-    /// still running here. Asked once, at startup: a reload of the webview
-    /// keeps its own place.
-    pub fn take_restored_view(&self) -> Option<TerminalInfo> {
-        let path = self.inner.restored_view.lock().unwrap().take()?;
-        let term = self.inner.by_path.lock().unwrap().get(&path).cloned()?;
-        Some(term.info())
+    pub fn current_view(&self) -> View {
+        self.inner.view.lock().unwrap().clone()
     }
 
     /// Close every terminal whose directory has gone and that nothing in
@@ -1024,9 +1105,9 @@ impl Terminals {
     /// may be the first to notice the directory is gone, the user leaving a
     /// terminal, and its program going quiet (in the reader).
     pub fn reap(&self) -> Vec<String> {
-        let shown = self.inner.shown.lock().unwrap().clone();
-        self.inner
-            .all()
+        let terminals = self.inner.all();
+        let shown = self.inner.view.lock().unwrap().terminal.clone();
+        terminals
             .into_iter()
             .filter(|term| term.outlived(shown.as_deref()))
             .map(|term| {
@@ -1040,9 +1121,16 @@ impl Terminals {
     /// terminal — looking at a finished turn isn't replying to it — but
     /// leaving one may be the last thing a removed workspace's terminal was
     /// waiting for.
-    pub fn view(&self, path: Option<&str>) {
-        *self.inner.shown.lock().unwrap() = path.map(key);
-        self.reap();
+    pub fn view(&self, view: View) {
+        let changed = {
+            let mut current = self.inner.view.lock().unwrap();
+            let changed = current.terminal != view.terminal;
+            *current = view;
+            changed
+        };
+        if changed {
+            self.reap();
+        }
     }
 
     /// The process leading the terminal's foreground, other than its shell:
@@ -1286,6 +1374,38 @@ pub(crate) mod tests {
         // A workspace, as far as `outlived` can tell.
         std::fs::create_dir_all(dir.join(".git")).unwrap();
         dir.canonicalize().unwrap()
+    }
+
+    #[test]
+    fn an_older_checkpoint_keeps_the_view_and_the_age_before_replaying_input() {
+        let survivor = Survivor {
+            path: "/app".into(),
+            checkpoint: Some(pty::Checkpoint {
+                seq: 1,
+                state: serde_json::json!({
+                    "on_screen": true,
+                    "home": home(),
+                    "status": { "state": "working", "active_at": 100 },
+                }),
+            }),
+            entries: vec![Entry { seq: 2, at: 200, note: Note::Typed }],
+            ..Default::default()
+        };
+        let (home, status, pane) = fold(&survivor);
+        assert!(pane.on_screen);
+        assert_eq!(home.project_id, "p");
+        assert_eq!(status.working_since, Some(100));
+        assert_eq!(status.active_at, 200);
+        assert_eq!(status.waiting_since, None);
+    }
+
+    #[test]
+    fn resuming_an_exited_shell_does_not_replace_it() {
+        let dir = temp_dir("attach-only");
+        let terminals = Terminals::default();
+        let (tx, _) = sink();
+        assert!(terminals.attach(&dir.to_string_lossy(), SIZE, tx).is_err());
+        assert!(terminals.list().is_empty());
     }
 
     #[test]
@@ -1537,7 +1657,7 @@ pub(crate) mod tests {
 
         // Looking isn't replying, and neither is the focus report xterm
         // sends on clicking in, or what it sends for a wheel.
-        terminals.view(Some(&path));
+        terminals.view(View { terminal: Some(path.clone()), ..View::default() });
         terminals.write_untyped(&path, b"\x1b[I").unwrap();
         terminals.write_untyped(&path, b"\x1b[<64;10;5M").unwrap();
         assert!(statuses.try_recv().is_err(), "nothing changed");
@@ -1645,13 +1765,13 @@ pub(crate) mod tests {
         assert_eq!(next(), (Some("done".into()), true));
         assert!(terminals.reap().is_empty(), "its last turn awaits a reply");
 
-        terminals.view(Some(&path));
+        terminals.view(View { terminal: Some(path.clone()), ..View::default() });
         assert!(terminals.reap().is_empty(), "looking isn't replying");
         terminals.write(&path, b"y").unwrap();
         assert_eq!(next(), (Some("done".into()), false), "replied to");
         assert_eq!(terminals.list().len(), 1, "still on screen");
 
-        terminals.view(None);
+        terminals.view(View::default());
         read_until(&rx, "<exit");
         assert!(terminals.list().is_empty());
     }

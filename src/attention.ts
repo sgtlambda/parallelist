@@ -58,7 +58,7 @@ function byAge(a: QueueItem, b: QueueItem) {
 
 /** The terminal on screen, if it has waited since it came on screen, and the
  *  place in the queue that wait gave it. */
-const kept = shallowRef<{ path: string; since: number } | null>(null)
+export const kept = shallowRef<{ path: string; since: number } | null>(null)
 
 watch(
   [selectedTerminal, () => (selectedTerminal.value && statuses.get(selectedTerminal.value)?.waitingSince) || null],

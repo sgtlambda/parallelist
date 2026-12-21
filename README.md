@@ -66,8 +66,12 @@ disk.
   image right in the terminal. Double-clicking a branch goes into its
   shell: the one already running there, or a new one. Quitting can leave
   the terminals running, and they come back with their output on the next
-  launch, as they do after a crash or a reinstall. The app then opens on
-  the terminal that was on screen when it quit. File › Manage Terminals
+  launch, as they do after a crash or a reinstall. **Quit, keep terminals**
+  brings you back to the terminal or branch overview you left. Each kept
+  workspace remembers which of the two it showed. Switch projects and
+  you return to the kept workspace you last selected there. The queue
+  keeps your place and picks up turns that finished while you were away.
+  File › Manage Terminals
   lists every running terminal across projects, with the program in each,
   to end any number of them at once. `⌘W` closes the terminal on screen,
   asking first if a program is running in it, and with none on screen hides
@@ -124,6 +128,7 @@ disk.
 pnpm sandbox        # components in a browser, with made-up data (src/sandbox)
 pnpm typecheck      # vue-tsc
 pnpm test           # cargo test
+node --test tests/*.test.mjs  # frontend tests, including restore with Chrome
 pnpm lint           # cargo clippy
 pnpm dev:demo       # the landing page's demo: this frontend, in a browser
 ```

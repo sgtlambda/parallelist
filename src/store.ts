@@ -423,7 +423,6 @@ interface CacheEntry {
   overview: Overview
   overviewAt: number
   aheadBehind: Record<string, AheadBehind>
-  selection: Selection | null
   at: number
 }
 
@@ -439,15 +438,35 @@ function remember(id: string) {
     overview: state.overview,
     overviewAt: state.overviewAt,
     aheadBehind: state.aheadBehind,
-    selection: state.selection,
     at: Date.now(),
   })
 }
 
-/** How each project's list was left: its tab and search term. Kept apart from
- *  `cache` because that one only exists once a refresh has landed, and a
- *  search typed while the first one is still loading should survive too. */
-const views = new Map<string, { filter: Filter; search: string }>()
+/** Navigation outlives a project switch even before the first refresh.
+ *  In particular a restored terminal can be used and left before git has
+ *  answered. The overview cache has no say in that selection. */
+const views = new Map<string, { filter: Filter; search: string; selection: Selection | null }>()
+
+/** Only a surviving shell can bring back another project's selection.
+ *  Its directory still identifies it even when its branch has changed. */
+export function backgroundSelections(): string[] {
+  const paths: string[] = []
+  for (const [id, { selection }] of views) {
+    if (id !== projectId.value && selection?.path && running.get(selection.path)?.projectId === id) {
+      paths.push(selection.path)
+    }
+  }
+  return paths
+}
+
+export function restoreBackgroundSelections(paths: string[]) {
+  for (const path of paths) {
+    const home = running.get(path)
+    if (!home || home.projectId === projectId.value) continue
+    if (!state.config?.projects.some((p) => p.id === home.projectId)) continue
+    views.set(home.projectId, { filter: 'active', search: '', selection: { path, branch: home.branch } })
+  }
+}
 
 export function dropCached(id: string) {
   cache.delete(id)
@@ -507,7 +526,6 @@ export async function refresh(options: { fetch?: boolean } = {}) {
       overview,
       overviewAt: askedAt,
       aheadBehind: previous?.aheadBehind ?? {},
-      selection: previous?.selection ?? null,
       at: Date.now(),
     })
     if (!current()) return
@@ -575,10 +593,14 @@ async function loadAheadBehind() {
  *  left. */
 export async function selectProject(id: string | null, selection?: Selection) {
   const leaving = projectId.value
-  if (leaving && leaving !== id) {
+  if (leaving === id) {
+    if (selection) state.selection = selection
+    return refresh({ fetch: true })
+  }
+  const view = id ? views.get(id) : undefined
+  if (leaving) {
     remember(leaving)
-    views.set(leaving, { filter: state.filter, search: state.search })
-    const view = id ? views.get(id) : undefined
+    views.set(leaving, { filter: state.filter, search: state.search, selection: state.selection })
     state.filter = view?.filter ?? 'active'
     state.search = view?.search ?? ''
   }
@@ -591,12 +613,12 @@ export async function selectProject(id: string | null, selection?: Selection) {
   state.overview = null
   state.overviewAt = cached?.overviewAt ?? 0
   state.aheadBehind = cached?.aheadBehind ?? {}
-  state.selection = selection ?? cached?.selection ?? null
+  state.selection = selection ?? view?.selection ?? null
   state.error = null
   if (cached) land(cached.overview)
 
   await api.selectProject(id)
-  await refresh({ fetch: true })
+  if (projectId.value === id) await refresh({ fetch: true })
 }
 
 /** Ask for a project's main workspace and open it. */
