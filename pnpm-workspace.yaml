@@ -1,2 +1,4 @@
 allowBuilds:
   esbuild: true
+patchedDependencies:
+  '@xterm/addon-image@0.10.0-beta.335': patches/@xterm__addon-image@0.10.0-beta.335.patch
