@@ -892,6 +892,7 @@ async fn terminal_open(
     cols: u16,
     rows: u16,
     channel: tauri::ipc::Channel,
+    attach_only: bool,
 ) -> Result<terminal::Opened, String> {
     use tauri::ipc::InvokeResponseBody;
     let sink: terminal::Sink = Box::new(move |chunk| {
@@ -907,6 +908,9 @@ async fn terminal_open(
     let project = state.project(&project_id)?;
     let terminals = Arc::clone(&state.terminals);
     tauri::async_runtime::spawn_blocking(move || {
+        if attach_only {
+            return terminals.attach(&path, pty_size(cols, rows), sink);
+        }
         let home = terminal::Home {
             kind: workspace::kind_at(&project, Path::new(&path)),
             project_id,
@@ -996,8 +1000,8 @@ fn screen_search_models() -> Vec<screen_search::ModelInfo> {
 
 /// Running terminals, for a webview that has just (re)loaded to mark.
 #[tauri::command]
-fn terminal_list(state: State<AppState>) -> Vec<terminal::TerminalInfo> {
-    state.terminals.list()
+fn terminal_list(state: State<AppState>) -> (terminal::View, Vec<terminal::TerminalInfo>) {
+    (state.terminals.current_view(), state.terminals.list())
 }
 
 /// What runs in the foreground of each terminal, by path, for those running
@@ -1010,17 +1014,10 @@ async fn terminal_programs(state: State<'_, AppState>) -> Result<HashMap<String,
         .map_err(|e| e.to_string())
 }
 
-/// The terminal that was on screen when the last app quit and left it
-/// running, for this one to open on. Answered once.
+/// The pane after a navigation, also kept across webview reloads.
 #[tauri::command]
-fn terminal_restored_view(state: State<AppState>) -> Option<terminal::TerminalInfo> {
-    state.terminals.take_restored_view()
-}
-
-/// The terminal on screen, if any.
-#[tauri::command]
-fn terminal_viewing(state: State<AppState>, path: Option<String>) {
-    state.terminals.view(path.as_deref());
+fn terminal_viewing(state: State<AppState>, view: terminal::View) {
+    state.terminals.view(view);
 }
 
 #[derive(Clone, Serialize)]
@@ -1316,11 +1313,13 @@ fn ask_before_quitting(app: &tauri::AppHandle) -> bool {
 /// Quit after the confirmation dialog was accepted, ending every terminal
 /// with `end_terminals`, or leaving them running in the relay without.
 #[tauri::command]
-fn quit_app(app: tauri::AppHandle, state: State<AppState>, end_terminals: bool) {
+fn quit_app(app: tauri::AppHandle, state: State<AppState>, end_terminals: bool, view: Option<terminal::View>) {
     if end_terminals {
         state.terminals.close_all();
     } else {
-        state.terminals.keep_view();
+        // The confirmation carries the final view itself. It needn't race
+        // the last report of a navigation or a snooze.
+        state.terminals.keep_view(&view.unwrap_or_else(|| state.terminals.current_view()));
     }
     // Queued for the relay: they must reach it before the app goes.
     state.terminals.flush();
@@ -1515,6 +1514,9 @@ pub fn run() {
                 terminals: Arc::new(terminal::Terminals::with_host(
                     Some(Arc::new(move |event| {
                         let _ = match event {
+                            terminal::TerminalEvent::Restored(view) => {
+                                terminal_handle.emit("terminal-restored", view)
+                            }
                             terminal::TerminalEvent::Exit(info) => {
                                 terminal_handle.emit("terminal-exit", &info.path)
                             }
@@ -1567,7 +1569,6 @@ pub fn run() {
             terminal_write,
             terminal_resize,
             terminal_close,
-            terminal_restored_view,
             terminal_list,
             terminal_viewing,
             terminal_mark,

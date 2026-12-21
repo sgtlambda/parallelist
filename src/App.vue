@@ -26,7 +26,8 @@ import { runCreateTargets } from './openIn'
 import { paletteOpen } from './palette'
 import { startTaskSync } from './tasks'
 import { startScreenSearchSync } from './screenSearch'
-import { enterTerminal, syncTerminals, terminalShown, zoomTerminals } from './terminal'
+import { syncTerminals } from './resume'
+import { terminalShown, zoomTerminals } from './terminal'
 import {
   DETAIL_MIN,
   LIST_MIN,
@@ -40,7 +41,6 @@ import {
   persistPaneWidths,
   setPaneWidths,
   sidebarWidth,
-  loadConfig,
   openCleanup,
   projectId,
   refresh,
@@ -258,7 +258,6 @@ onMounted(async () => {
 
   // Before the first refresh, so its task is in the box from the start.
   stopTaskSync = await startTaskSync((task) => void runCreateTargets(task))
-  stopTerminalSync = await syncTerminals()
   stopSettingsMenu = await onOpenSettings(() => {
     settingsOpen.value = true
   })
@@ -272,13 +271,7 @@ onMounted(async () => {
   })
   outdatedRelay.value = await api.relayOutdated().catch(() => null)
   stopScreenSearchSync = await startScreenSearchSync()
-  await loadConfig()
-  // Open on the terminal that was on screen when the last app quit and left
-  // it running. In another project, switching there refreshes it.
-  const view = await api.terminalRestoredView().catch(() => null)
-  const known = view && state.config?.projects.some((p) => p.id === view.projectId)
-  if (view && known) enterTerminal(view.projectId, view.branch, view.path)
-  if (!view || !known || view.projectId === projectId.value) await refresh({ fetch: true })
+  stopTerminalSync = await syncTerminals()
   startBackgroundSync()
 })
 

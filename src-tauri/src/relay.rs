@@ -1262,7 +1262,7 @@ mod tests {
     }
 
     /// Quitting and keeping the terminals remembers the one on screen, and
-    /// the next app opens on it, once.
+    /// the next app opens on it even if the workspace was removed.
     #[test]
     fn the_next_app_opens_on_the_terminal_that_was_on_screen() {
         let (paths, server) = start("view");
@@ -1274,22 +1274,51 @@ mod tests {
             let (tx, _rx) = sink();
             assert!(first.open(home(), path, SIZE, sh(dir), tx).unwrap().started);
         }
-        first.view(Some(&paths_of[1]));
-        first.keep_view();
+        let view = crate::terminal::View {
+            terminal: Some(paths_of[1].clone()),
+            shown: paths_of.clone(),
+            background: vec![paths_of[0].clone()],
+            place: Some(123),
+            ..Default::default()
+        };
+        first.view(view.clone());
+        first.keep_view(&view);
         // A status arriving while the app quits doesn't save over it.
-        first.mark(&paths_of[1], crate::terminal::Mark::Unread).unwrap();
+        first.mark(&paths_of[1], crate::terminal::Mark::Clear).unwrap();
         first.flush();
         drop(first);
 
+        std::fs::remove_dir(dirs[1].join(".git")).unwrap();
         let second = attach_to(&paths);
         assert_eq!(second.list().len(), 2);
-        let view = second.take_restored_view().expect("the terminal on screen");
-        assert_eq!(view.path, paths_of[1]);
-        assert!(second.take_restored_view().is_none(), "asked once");
+        assert!(second.reap().is_empty(), "protected before the webview loads");
+        let view = second.current_view();
+        assert_eq!(view.terminal.as_ref(), Some(&paths_of[1]));
+        assert_eq!(view.shown, paths_of);
+        assert_eq!(view.background, paths_of[..1]);
+        assert_eq!(view.place, Some(123));
+        assert_eq!(second.waiting(), 0, "holding a place creates no wait");
 
-        second.close_all();
+        let overview = crate::terminal::View {
+            overview: Some(crate::terminal::OverviewSelection {
+                project_id: "p".into(),
+                path: None,
+                branch: "review".into(),
+            }),
+            ..Default::default()
+        };
+        second.view(overview.clone());
+        second.keep_view(&overview);
         second.flush();
         drop(second);
+
+        let third = attach_to(&paths);
+        assert_eq!(third.current_view().overview.unwrap().branch, "review");
+        assert!(third.current_view().terminal.is_none());
+        assert!(third.current_view().shown.is_empty());
+        third.close_all();
+        third.flush();
+        drop(third);
         server.join().unwrap().unwrap();
     }
 
@@ -1411,6 +1440,11 @@ mod tests {
         let first = attach_to(&paths);
         let (tx, _rx) = sink();
         first.open(home(), &path, SIZE, sh(&dir), tx).unwrap();
+        first.keep_view(&crate::terminal::View {
+            terminal: Some(path.clone()),
+            ..Default::default()
+        });
+        first.flush();
         drop(first);
 
         let until = Instant::now() + Duration::from_millis(500);
@@ -1419,8 +1453,8 @@ mod tests {
         let (tx, _) = sink();
         assert!(terminals.open(home(), &path, SIZE, sh(&dir), tx).is_err(), "no second shell");
         let deadline = Instant::now() + Duration::from_secs(5);
-        while terminals.list().is_empty() {
-            assert!(Instant::now() < deadline, "the relay's terminal never arrived");
+        while terminals.current_view().terminal.as_ref() != Some(&path) {
+            assert!(Instant::now() < deadline, "the relay's view never arrived");
             std::thread::sleep(Duration::from_millis(50));
         }
         let (tx, rx) = sink();
@@ -1602,7 +1636,7 @@ mod tests {
             std::thread::sleep(Duration::from_millis(20));
         }
         // Its app goes, saying it works, and then the turn ends.
-        app.keep_view();
+        app.keep_view(&app.current_view());
         drop(app);
         std::thread::sleep(Duration::from_millis(1000));
 

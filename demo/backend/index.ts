@@ -232,8 +232,7 @@ const handlers: Record<string, Handler> = {
   terminal_resize: ({ path, cols }: { path: string; cols: number }) =>
     terminals.resize(path, cols),
   terminal_close: ({ path }: { path: string }) => terminals.close(path),
-  terminal_list: () => terminals.list(),
-  terminal_restored_view: () => null,
+  terminal_list: () => [null, terminals.list()],
   // Only reaping a removed workspace's terminal follows from it, and the
   // made-up machine removes none.
   terminal_viewing: () => {},

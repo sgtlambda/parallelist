@@ -484,7 +484,7 @@ redundant complexity and are not.
 - **Terminals live in the detail pane, one per workspace.** Clicking a
   workspace card swaps the pane to that workspace's terminal; every button on
   the card stops its click. What each workspace shows (overview or
-  terminal) is remembered per directory, in memory only.
+  terminal) is remembered per directory and travels with kept shells.
   - The shells are a backend registry (`src-tauri/src/terminal.rs`),
     keyed by workspace path, for the same reason tasks are: a webview reload
     must not orphan a shell running a dev server. Each keeps a 512 KB backlog;
@@ -628,11 +628,24 @@ redundant complexity and are not.
     AppKit's `terminate:`, which ends the app without an `ExitRequested`,
     so it quit without asking and the check never ran. Both paths go
     through `ask_before_quitting`.
-  - **The next launch opens on the terminal that was on screen.** "Quit,
-    keep terminals" marks the one the webview last reported as viewed
-    (`keep_view`, `on_screen` in its `Kept`), and the next app to restore
-    it hands it to the webview once (`terminal_restored_view`), which
-    enters it as ⌘↵ would. A webview reload keeps its own place instead.
+  - **Quit, keep terminals returns to the terminal or branch overview
+    that was on screen.** The webview reports the pane after Vue has
+    switched hosts (`currentView` in `src/resume.ts`), and sends the final
+    view with `quit_app`. Each shell remembers its place in `shown`,
+    whether its workspace was selected in another project and, for the
+    one on screen, its held queue position (`Pane` in `Kept`).
+    An overview can have no shell of its own, so any survivor can bring
+    it back. The relay treats the checkpoint as opaque. Older checkpoints
+    with just `on_screen` still work.
+    The backend protects the visible shell from `reap` before the webview
+    attaches. Never report an empty pane during startup or between hosts.
+    `terminal_list` returns the current view with the shells, including
+    on a webview reload. Status and exit events received during listing win
+    for their paths. A late first snapshot sends `terminal-restored` after
+    the shells, and navigation by the user takes precedence. Attaching
+    a listed shell uses `attachOnly` so its exit can't start a new one.
+    Navigation between projects keeps the selection even before the
+    first refresh lands, independently of the overview cache.
   - **⌘W closes the terminal on screen, as its × does** (`src/closing.ts`),
     and with none on screen hides the window, as its close button does.
     Either way the terminal closes at once only if nothing but its shell is
@@ -729,8 +742,8 @@ redundant complexity and are not.
     a real one's) and sends them with `typed` off. Not by looking at it: it used to be, and a turn glanced at
     while on the way elsewhere fell out of the queue without a reply. The
     frontend still reports which terminal is on screen
-    (`terminal_viewing`), but only so a removed workspace's terminal can be
-    reaped on leaving it; window focus is no longer reported at all. The
+    (`terminal_viewing`) for restore and for reaping a removed workspace's
+    terminal on leaving it. Window focus isn't reported. The
     row menu's "Mark unread" sets the flag by hand, and lifts a block,
     since only one of the two is shown; "Mark blocked" sets the status as if
     the program had sent `blocked`, and lifts the flag. "Clear" lifts both,
@@ -967,7 +980,11 @@ redundant complexity and are not.
   so each terminal's `attachCustomKeyEventHandler` lets it through to the
   window's handler instead, and ⌘⇧S with it. Over a dialog ⌘↵ is left alone.
   Behind the queue, past a divider, are the terminals that are *working*,
-  oldest first: never where ⌘↵ goes, but what joins the queue next. The two
+  oldest first: never where ⌘↵ goes, but what joins the queue next.
+  The backend keeps `workingSince` apart from `activeAt` so typing during
+  a turn can't change its age on relaunch. A restored card's held place
+  changes only its position. The log still decides whether it waits.
+  The two
   are one keyed list, so a turn ending unseen slides its card from the head
   of the working line to the back of the queue instead of replacing it.
   A card is two lines: its workspace's directory name — what the user knows
@@ -1263,6 +1280,7 @@ pnpm tauri build      # -> src-tauri/target/release/bundle/macos/Parallelist.app
 pnpm sandbox          # component sandbox in a browser, no backend needed
 pnpm typecheck        # vue-tsc
 pnpm test             # cargo test
+node --test tests/*.test.mjs  # restore uses headless Chrome (CHROME_BIN or macOS default)
 pnpm lint             # cargo clippy
 ```
 

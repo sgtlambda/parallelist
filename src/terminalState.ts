@@ -28,7 +28,7 @@ export function homeOf(t: TerminalInfo): Home {
 
 /**
  * The workspaces showing their terminal rather than the overview, by path,
- * oldest first. A wish, in memory only: the pane falls back to the overview
+ * oldest first. Remembered with kept shells: the pane falls back to the overview
  * while that terminal can't be shown, without forgetting it. Not per branch,
  * since the branch in a directory can change under it.
  */
@@ -44,14 +44,11 @@ export function latestShown(paths: string[]): string | null {
  *  whether a turn ended there and got no reply yet (`ready`, kept by the
  *  backend), since
  *  when either has kept it waiting for the user, and since when it has been
- *  working (when the status turned `working`, or after a reload, when it
- *  was last active). */
+ *  working. Both ages come from the backend, including after a reload. */
 export const statuses = reactive(
   new Map<
     string,
-    Pick<TerminalInfo, 'status' | 'ready' | 'waitingSince' | 'message'> & {
-      workingSince: number | null
-    }
+    Pick<TerminalInfo, 'status' | 'ready' | 'waitingSince' | 'workingSince' | 'message'>
   >(),
 )
 
@@ -67,19 +64,12 @@ export const activeAt = new Map<string, number>()
 export function setStatus(t: TerminalInfo) {
   const key = normalizePath(t.path)
   if (t.status || t.ready) {
-    const was = statuses.get(key)
-    const workingSince =
-      t.status !== 'working'
-        ? null
-        : was?.status === 'working'
-          ? was.workingSince
-          : t.activeAt || Date.now()
     statuses.set(key, {
       status: t.status,
       ready: t.ready,
       waitingSince: t.waitingSince,
       message: t.message,
-      workingSince,
+      workingSince: t.workingSince,
     })
   }
   else statuses.delete(key)

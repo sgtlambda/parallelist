@@ -5,11 +5,11 @@ import { WebLinksAddon } from '@xterm/addon-web-links'
 import { Terminal, type ITheme } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import { computed, nextTick, watch } from 'vue'
-import { api, onTerminalExit, onTerminalStatus, type TerminalMessage } from './api'
+import { api, type TerminalMessage } from './api'
 import { goToWorkspace, saveConfig, state } from './store'
 import { normalizePath } from './tasks'
 import { shownGamma, shownTheme } from './themes'
-import { activeAt, homeOf, running, setStatus, shown, statuses } from './terminalState'
+import { activeAt, homeOf, running, shown, statuses } from './terminalState'
 
 /**
  * Terminals in the detail pane: a shell per workspace, in the backend
@@ -19,7 +19,7 @@ import { activeAt, homeOf, running, setStatus, shown, statuses } from './termina
  *
  * - **What each workspace shows**: its overview, or its terminal (`shown`).
  *   Per directory, so switching branches or projects and back lands where it
- *   was left, whatever became of the branch in it. In memory only.
+ *   was left, whatever became of the branch in it. Kept with surviving shells.
  * - **The sessions**, one per workspace directory. A session owns its own
  *   DOM: the xterm is `open()`ed into an element once, and that element is
  *   moved between hosts rather than rebuilt, so scrollback, scroll position
@@ -78,7 +78,9 @@ const NOT_TYPED = [
   /^\x1b_Gi=\d+(?:,p=\d+)?;[^\x1b]*\x1b\\$/, // Kitty graphics
   /^\x1b\[(?:[468];\d+;\d+t|\?\d+;\d+;[\d;]+S)$/, // window, cell and graphics sizes
   /^\x1b\[(?:\??\d+;\d+\$y|[?>][\d;]+c|\??\d+;\d+R)$/, // mode, device and cursor reports
-  /^\x1b\]1[012];rgb:[\da-f/]+\x1b\\$/i, // terminal colours
+  /^\x1b\[(?:0n|\?997;\d+n|\?\d+u)$/, // device status, colour scheme and Kitty keyboard
+  /^\x1bP(?:>\||[01]\$r)[^\x1b]*\x1b\\$/, // version and status strings
+  /^\x1b\](?:1[012]|4;\d+);rgb:[\da-f/]+\x1b\\$/i, // terminal colours
 ]
 
 const sessions = new Map<string, Session>()
@@ -316,11 +318,15 @@ async function start(s: Session) {
     else if ('exit' in message) ended(s, message.exit)
     else ended(s, null, message.ended)
   }
-  const at = startOn.get(s.path) ?? running.get(s.path)
+  const live = running.get(s.path)
+  // A remembered background pane may first attach by selecting its row.
+  // Keep the home for Return to restart it after the shell exits.
+  if (live) startOn.set(s.path, live)
+  const at = startOn.get(s.path)
   let opened
   try {
     if (!at) throw new Error('No branch to open a terminal on')
-    opened = await api.terminalOpen(at.projectId, at.branch, s.path, s.term.cols, s.term.rows, channel)
+    opened = await api.terminalOpen(at.projectId, at.branch, s.path, s.term.cols, s.term.rows, channel, !!live)
     // One already running, after a reload, keeps the time it was listed with.
     if (opened.started) activeAt.set(s.path, Date.now())
   } catch (e) {
@@ -332,7 +338,7 @@ async function start(s: Session) {
   // A shell can be gone before its open even returns.
   if (s.disposed || s.state !== 'starting') return
   s.state = 'running'
-  running.set(s.path, homeOf(opened.terminal))
+  if (!running.has(s.path)) running.set(s.path, homeOf(opened.terminal))
   send(s, '', false)
 }
 
@@ -366,21 +372,6 @@ export function attach(path: string, host: HTMLElement) {
   if (s.el.clientWidth && s.el.clientHeight) s.fit.fit()
   if (s.state === 'new') void start(s)
   if (mayTakeFocus()) s.term.focus()
-  reportViewing()
-}
-
-let viewingSent: string | null | undefined
-
-/** Tell the backend which terminal is on screen. Nothing about its status
- *  follows from that — a turn that ended there stays `ready` until typed
- *  into, looked at or not — but leaving one whose workspace was removed
- *  lets it close. */
-function reportViewing() {
-  let viewing: string | null = null
-  for (const s of sessions.values()) if (s.el.isConnected) viewing = s.path
-  if (viewing === viewingSent) return
-  viewingSent = viewing
-  void api.terminalViewing(viewing).catch(() => {})
 }
 
 /**
@@ -476,7 +467,6 @@ export function pastePaths(path: string, paths: string[]) {
 /** Take a workspace's terminal out of the document, keeping it for later. */
 export function detach(path: string) {
   sessions.get(normalizePath(path))?.el.remove()
-  reportViewing()
 }
 
 /** Hang up on the workspace's shell and forget its session. The workspace
@@ -494,38 +484,15 @@ export function closeTerminal(path: string) {
   running.delete(key)
   statuses.delete(key)
   shown.delete(key)
-  reportViewing()
 }
 
-/** Mark the shells that are already running — after a webview reload, all of
- *  them — and follow the ones that exit with nothing attached, and what the
- *  programs in all of them report. */
-export async function syncTerminals(): Promise<() => void> {
-  const unlisteners = await Promise.all([
-    onTerminalExit((path) => {
-      const key = normalizePath(path)
-      statuses.delete(key)
-      // An attached session hears it on its own channel, with the exit code.
-      if (!sessions.has(key)) running.delete(key)
-    }),
-    onTerminalStatus((t) => {
-      // One taken in from the relay after a reconnect is heard of this way
-      // first.
-      const key = normalizePath(t.path)
-      if (!running.has(key)) running.set(key, homeOf(t))
-      setStatus(t)
-    }),
-  ])
-  // What a previous webview reported viewing is gone with it.
-  viewingSent = undefined
-  reportViewing()
-  try {
-    for (const t of await api.terminalList()) {
-      running.set(normalizePath(t.path), homeOf(t))
-      setStatus(t)
-    }
-  } catch {
-    /* nothing to mark */
-  }
-  return () => unlisteners.forEach((u) => u())
+/** An attached session hears its exit code on its own channel. A shell
+ *  that exited before its first attachment must also lose its remembered
+ *  pane, or selecting the row later would start a fresh shell. */
+export function terminalExited(key: string) {
+  statuses.delete(key)
+  activeAt.delete(key)
+  if (sessions.has(key)) return
+  running.delete(key)
+  shown.delete(key)
 }

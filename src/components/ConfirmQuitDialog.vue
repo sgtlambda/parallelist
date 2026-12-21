@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { api } from '../api'
+import { currentView } from '../resume'
 import DialogScrim from './DialogScrim.vue'
 
 /**
@@ -52,7 +53,7 @@ const waiting = computed(() => {
           <button class="btn danger" type="button" @click="api.quit(true)">
             End all and quit
           </button>
-          <button autofocus class="btn primary" type="button" @click="api.quit(false)">
+          <button autofocus class="btn primary" type="button" @click="api.quit(false, currentView)">
             Quit, keep terminals
           </button>
         </template>

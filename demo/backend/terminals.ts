@@ -181,6 +181,7 @@ function info(s: Session): TerminalInfo {
     ready: s.ready,
     activeAt: s.activeAt,
     waitingSince: s.waitingSince,
+    workingSince: s.status === 'working' ? s.turn?.t0 ?? s.activeAt : null,
     message: s.message,
   }
 }
