@@ -3100,6 +3100,7 @@ dependencies = [
  "tauri-plugin-opener",
  "uuid",
  "vt100",
+ "vte",
 ]
 
 [[package]]

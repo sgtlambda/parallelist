@@ -66,11 +66,13 @@ disk.
   image right in the terminal. Double-clicking a branch goes into its
   shell: the one already running there, or a new one. Quitting can leave
   the terminals running, and they come back with their output on the next
-  launch, as they do after a crash or a reinstall. **Quit, keep terminals**
-  brings you back to the terminal or branch overview you left. Each kept
-  workspace remembers which of the two it showed. Switch projects and
-  you return to the kept workspace you last selected there. The queue
-  keeps your place and picks up turns that finished while you were away.
+  launch, as they do after a crash or a reinstall. Each terminal keeps up to
+  1 MiB of recent output. Scrolling still works in full-screen programs
+  even after older output rolls off. **Quit, keep terminals** brings you
+  back to the terminal or branch overview you left. Each kept workspace
+  remembers which of the two it showed. Switch projects and you return
+  to the kept workspace you last selected there. The queue keeps your
+  place and picks up turns that finished while you were away.
   File › Manage Terminals
   lists every running terminal across projects, with the program in each,
   to end any number of them at once. `⌘W` closes the terminal on screen,
