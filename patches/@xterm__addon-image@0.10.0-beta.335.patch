@@ -1,0 +1,59 @@
+diff --git a/lib/kitty-delete.mjs b/lib/kitty-delete.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..2fe082d0f2dab3b92fc34558f9861a5ce195cbe2
+--- /dev/null
++++ b/lib/kitty-delete.mjs
+@@ -0,0 +1,40 @@
++// Backport https://github.com/xtermjs/xterm.js/pull/6358 to the bundled ESM
++// entry. The published TypeScript sources aren't used at runtime.
++import { ImageAddon as BaseImageAddon } from './addon-image.mjs'
++
++export class ImageAddon extends BaseImageAddon {
++  activate(terminal) {
++    super.activate(terminal)
++    const kitty = this._handlers.get('kitty')
++    if (!kitty) return
++
++    const storage = kitty._kittyStorage
++    function removePlacement(id) {
++      const storageId = storage._kittyIdToStorageId.get(id)
++      if (storageId === undefined) return
++      // Unmap first so the eviction callback leaves the uploaded data alone.
++      storage._kittyIdToStorageId.delete(id)
++      storage._storageIdToKittyId.delete(storageId)
++      storage._storage.deleteImage(storageId)
++    }
++
++    const handleDelete = kitty._handleDelete.bind(kitty)
++    kitty._handleDelete = (cmd) => {
++      switch (cmd.deleteSelector ?? 'a') {
++        case 'i':
++          if (cmd.id !== undefined) {
++            kitty._pendingTransmissions.get(cmd.id)?.decoder.release()
++            kitty._removePendingEntry(cmd.id)
++            removePlacement(cmd.id)
++          }
++          return true
++        case 'a':
++          kitty._cleanupAllPending()
++          for (const id of storage._kittyIdToStorageId.keys()) removePlacement(id)
++          return true
++        default:
++          return handleDelete(cmd)
++      }
++    }
++  }
++}
+diff --git a/package.json b/package.json
+index e78dc4183c660da400ea8e0be3fa50bf419e103f..4512166acb9558f7cb9a7c68b4a1bd13ee22817c 100644
+--- a/package.json
++++ b/package.json
+@@ -6,7 +6,7 @@
+     "url": "https://xtermjs.org/"
+   },
+   "main": "lib/addon-image.js",
+-  "module": "lib/addon-image.mjs",
++  "module": "lib/kitty-delete.mjs",
+   "types": "typings/addon-image.d.ts",
+   "repository": "https://github.com/xtermjs/xterm.js/tree/master/addons/addon-image",
+   "license": "MIT",

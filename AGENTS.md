@@ -800,6 +800,11 @@ redundant complexity and are not.
     `TERM_PROGRAM=Parallelist` and `TERM=xterm-256color`. Existing shells
     keep their environment. The xterm packages are pinned together because
     the image addon's Kitty support needs the APC parser in xterm 6.1.
+    The pnpm patch for the addon's ESM entry backports xterm.js #6358.
+    Codex scrolls a preview by removing its placement with `d=i` and placing
+    the same pixels again with `a=p`. Only `d=I` should free them. When
+    upgrading, try `node --test tests/terminal.test.mjs` without the patch
+    to check whether upstream has fixed #5710.
     Each session keeps its own image cache. Graphics and size replies go
     back to the program without counting as typing. The sandbox's
     TerminalPane preview exercises a split PNG, the probe and deletion.
