@@ -58,7 +58,7 @@ use crate::pty::{self, Event, Host, Opened, Sink, Snapshot, Spawn, Survivor};
 /// Bumped whenever a message changes shape. An app only talks to a relay of
 /// its own version. `Shutdown` as the first frame must mean the same in
 /// every version from 2 on.
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 3;
 
 /// How long a relay waits for its first app before giving up.
 const FIRST_CLIENT: Duration = Duration::from_secs(15);
@@ -1213,6 +1213,38 @@ mod tests {
     fn attach_to(paths: &Paths) -> Terminals {
         let (client, snapshot) = Client::connect(&paths.socket).unwrap();
         Terminals::with_host(None, client, snapshot)
+    }
+
+    #[test]
+    fn full_screen_scrolling_survives_more_than_a_backlog_of_output() {
+        let (paths, server) = start("scroll");
+        let dir = temp_dir("relay-scroll");
+        let path = dir.to_string_lossy().to_string();
+        let first = attach_to(&paths);
+        let (tx, rx) = sink();
+        first.open(home(), &path, SIZE, sh(&dir), tx).unwrap();
+        // A TUI sets its modes once, then redraws without repeating them.
+        let redraw = concat!(
+            r"printf '\033[?1049h\033[?1002h\033[?1006h'; ",
+            r#"awk 'BEGIN { for (i=0;i<20000;i++) printf "%060d\n",i }'; "#,
+            "echo frame-$((6*7))\n",
+        );
+        first.write(&path, redraw.as_bytes()).unwrap();
+        read_until(&rx, "frame-42");
+        drop(first);
+
+        let second = attach_to(&paths);
+        let (tx, rx) = sink();
+        second.attach(&path, SIZE, tx).unwrap();
+        let replay = read_until(&rx, "frame-42");
+        second.write(&path, b"echo live-$((6*8))\n").unwrap();
+        let live = read_until(&rx, "live-48");
+        second.close(&path);
+        drop(second);
+        server.join().unwrap().unwrap();
+        assert!(replay.len() > 1_000_000);
+        assert!(replay.starts_with("\x1b[?1049h\x1b[?1002h\x1b[?1006h"));
+        assert!(!live.contains("\x1b[?1049h"));
     }
 
     #[test]

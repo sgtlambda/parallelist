@@ -37,9 +37,12 @@ use std::time::Duration;
 
 use crate::tasks::now_ms;
 
+mod backlog;
+pub use backlog::{Backlog, ScrollModes};
+
 /// How much recent output a terminal keeps for replay on reattach. A few
 /// screens of a noisy build; xterm keeps the real scrollback on its side.
-pub const BACKLOG: usize = 512 * 1024;
+pub const BACKLOG: usize = 1 << 20;
 
 /// How long to wait for the last output after the shell exits. A background
 /// job the shell left behind can hold the pty open indefinitely, and the exit
@@ -159,6 +162,8 @@ pub struct Survivor {
     pub shell_pid: Option<i32>,
     /// Where `backlog` starts in everything the shell has printed.
     pub offset: u64,
+    /// Modes at the start of the backlog, outside the numbered byte stream.
+    pub modes: ScrollModes,
     /// Its recent output. Sent as a frame's body, not in its header.
     #[serde(skip)]
     pub backlog: Vec<u8>,
@@ -270,7 +275,7 @@ pub trait Host: Send + Sync {
 /// A terminal's log, checkpoint and output, as the host keeps them.
 #[derive(Default)]
 struct Book {
-    backlog: Vec<u8>,
+    backlog: Backlog,
     /// Everything the shell has printed, counted: the offset of what comes
     /// next.
     end: u64,
@@ -303,12 +308,13 @@ impl Book {
     }
 
     fn survivor(&self, pty: &Pty, with_backlog: bool) -> Survivor {
-        let backlog = if with_backlog { self.backlog.clone() } else { Vec::new() };
+        let backlog = if with_backlog { self.backlog.data.clone() } else { Vec::new() };
         Survivor {
             id: pty.id.clone(),
             path: pty.path.clone(),
             shell_pid: pty.shell_pid,
             offset: self.end - backlog.len() as u64,
+            modes: self.backlog.modes,
             backlog,
             checkpoint: self.checkpoint.clone(),
             entries: self.entries.iter().cloned().collect(),
@@ -553,7 +559,7 @@ impl Host for Local {
                 let offset = book.end;
                 book.end += n as u64;
                 if shared.keep_backlog {
-                    append_backlog(&mut book.backlog, data);
+                    book.backlog.append(data);
                 }
                 // The foreground first: a status printed by a program that
                 // has already exited is cleared by it.
@@ -584,7 +590,7 @@ impl Host for Local {
             }
             drop(ptys);
             let book = pty.book.lock().unwrap();
-            let tail = book.backlog[book.backlog.len().saturating_sub(EXIT_TAIL)..].to_vec();
+            let tail = book.backlog.data[book.backlog.data.len().saturating_sub(EXIT_TAIL)..].to_vec();
             let offset = book.end - tail.len() as u64;
             drop(book);
             let mut exited = shared.exited.lock().unwrap();
@@ -730,32 +736,18 @@ fn terminator(rest: &[u8]) -> Option<(usize, usize)> {
     None
 }
 
-/// Keep the newest `BACKLOG` bytes, cut at a line break so a replay doesn't
-/// start in the middle of an escape sequence.
-pub fn append_backlog(backlog: &mut Vec<u8>, data: &[u8]) {
-    backlog.extend_from_slice(data);
-    if backlog.len() > BACKLOG {
-        let excess = backlog.len() - BACKLOG;
-        let cut = backlog[excess..]
-            .iter()
-            .position(|&b| b == b'\n')
-            .map(|i| excess + i + 1)
-            .unwrap_or(excess);
-        backlog.drain(..cut);
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn the_backlog_keeps_the_newest_output_from_a_line_start() {
-        let mut backlog = Vec::new();
+        let mut backlog = Backlog::default();
         for i in 0..BACKLOG / 8 {
-            append_backlog(&mut backlog, format!("{i:07}\n").as_bytes());
+            backlog.append(format!("{i:07}\n").as_bytes());
         }
-        append_backlog(&mut backlog, b"last\n");
+        backlog.append(b"last\n");
+        let backlog = backlog.data;
         assert!(backlog.len() <= BACKLOG);
         assert!(backlog.ends_with(b"last\n"));
         assert!(backlog[..8].ends_with(b"\n") && backlog[..7].iter().all(u8::is_ascii_digit));

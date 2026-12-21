@@ -487,8 +487,14 @@ redundant complexity and are not.
   terminal) is remembered per directory and travels with kept shells.
   - The shells are a backend registry (`src-tauri/src/terminal.rs`),
     keyed by workspace path, for the same reason tasks are: a webview reload
-    must not orphan a shell running a dev server. Each keeps a 512 KB backlog;
-    opening a live one attaches and replays it instead of starting another.
+    must not orphan a shell running a dev server. Each keeps up to 1 MiB of
+    recent output. Opening a live one attaches and replays it.
+    **Full-screen scrolling survives the backlog rolling over.** The relay
+    and app both track the alternate screen, mouse protocol and encoding,
+    and cursor key mode as bytes roll off (`pty/backlog.rs`). A program may
+    set them only once. Relay protocol 3 sends the modes at the start of
+    the backlog separately so replay can set them before the first byte
+    without changing output offsets. On reconnect only a gap needs them.
   - **The ptys live in a relay process, so shells outlive the app**
     (`src-tauri/src/relay.rs`). Quitting, a crash, or `run.sh --build`
     replacing the app used to hang up on every shell, because the app held
@@ -867,8 +873,8 @@ redundant complexity and are not.
     palette has a query of three or more characters, debounced, with one
     search in flight and only the latest query searched after it. Each
     search rebuilds every terminal's screen from its backlog with `vt100`
-    at the pty's size (`Terminals::screens`, ~5 ms for a full 512 KB
-    backlog), so no terminal parses its output while nobody searches. An
+    at the pty's size (`Terminals::screens`), so no terminal rebuilds its
+    screen for search while nobody searches. An
     earlier plan kept a vector per session updated from its output, and
     was dropped for exactly that cost.
   - **Three scores, and the best one counts** (`ScreenSearch::score`).

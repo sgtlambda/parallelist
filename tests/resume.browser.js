@@ -59,7 +59,8 @@ async function run() {
     terminal_open: (args) => {
       opens.push(args)
       // Terminal queries in the replay generate replies without the user typing.
-      args.channel.onmessage(new TextEncoder().encode('\x1b[5n\x1b[>q\x1b[?u\x1b[6n\x1bP$qm\x1b\\OK').buffer)
+      const modes = scenario === 'scroll' ? '\x1b[?1049h\x1b[?1002h\x1b[?1006h' : ''
+      args.channel.onmessage(new TextEncoder().encode(modes + '\x1b[5n\x1b[>q\x1b[?u\x1b[6n\x1bP$qm\x1b\\OK').buffer)
       return { started: false, terminal: terminals.find((t) => t.path === args.path) }
     },
     terminal_resize: () => {},
@@ -109,6 +110,29 @@ async function run() {
   check(queue.value[0].here && queue.value[0].place === 100, 'lost held place')
   check(nextWaiting.value.path === b.path && nextWaiting.value.kind === (late ? 'blocked' : 'ready'), 'stale wait')
   check(working.value[0].since === 300, 'lost turn age')
+  if (scenario === 'scroll') {
+    const screen = document.querySelector('.xterm-screen')
+    const { left, top } = screen.getBoundingClientRect()
+    const wheel = () => {
+      writes.length = 0
+      screen.dispatchEvent(new WheelEvent('wheel', {
+        bubbles: true, cancelable: true, deltaY: -1, deltaMode: WheelEvent.DOM_DELTA_LINE,
+        clientX: left + 10, clientY: top + 10,
+      }))
+      check(writes.every((w) => !w.typed), 'scroll counted as typing')
+      return writes.map((w) => w.data).join('')
+    }
+    check(screen.closest('.alt-screen'), 'lost alternate screen')
+    check(/^\x1b\[<64;\d+;\d+M$/.test(wheel()), 'wheel did not reach the TUI as a mouse report')
+    const output = (data) => opens[0].channel.onmessage(new TextEncoder().encode(data).buffer)
+    output('\x1b[?1002;1006l\x1b[?1h')
+    await pause()
+    check(wheel() === '\x1bOA', 'wheel did not send an application cursor key')
+    output('\x1b[?1;1049l')
+    await pause()
+    check(!screen.closest('.alt-screen') && !wheel(), 'wheel still sent input after TUI exit')
+    return
+  }
   if (scenario === 'ready') {
     check(queue.value[0].kind === 'ready', 'looking cleared a turn')
     backend.emit('terminal-status', { ...a, status: 'done' })

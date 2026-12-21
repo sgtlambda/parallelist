@@ -27,7 +27,7 @@ test('resuming a window with kept terminals', { skip: !existsSync(chrome) && 'se
   writeFileSync(file, `<!doctype html><style>${output.find((c) => c.fileName.endsWith('.css')).source}</style>
     <div id="app"></div><pre id="result">did not finish</pre><script src="window.js"></script>`)
 
-  for (const scenario of ['terminal', 'overview', 'late', 'interrupted', 'exited', 'switch', 'ready']) {
+  for (const scenario of ['terminal', 'overview', 'late', 'interrupted', 'exited', 'switch', 'ready', 'scroll']) {
     await t.test(scenario, () => {
       const html = execFileSync(chrome, [
         '--headless=new', '--disable-background-networking', '--no-first-run',

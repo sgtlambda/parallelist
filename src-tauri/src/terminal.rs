@@ -65,7 +65,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use crate::git::WorkspaceKind;
-use crate::pty::{self, append_backlog, Entry, Host, Note, Opened as HostOpened, Snapshot, Spawn, Survivor};
+use crate::pty::{self, Backlog, Entry, Host, Note, Opened as HostOpened, Snapshot, Spawn, Survivor};
 use crate::tasks::now_ms;
 
 /// What a terminal sends to whoever is attached.
@@ -184,7 +184,7 @@ pub enum TerminalEvent<'a> {
 }
 
 struct Output {
-    backlog: Vec<u8>,
+    backlog: Backlog,
     /// Everything the shell has printed up to here has been taken: the
     /// offset the next output should start at.
     received: u64,
@@ -205,17 +205,21 @@ impl Output {
 
     /// Take output from `offset` on: what is new of it, after a mark where
     /// some went missing in between.
-    fn receive(&mut self, offset: u64, data: &[u8]) {
+    fn receive(&mut self, offset: u64, data: &[u8], modes: Option<pty::ScrollModes>) {
         let end = offset + data.len() as u64;
         if end <= self.received {
             return;
         }
         if offset > self.received {
-            append_backlog(&mut self.backlog, GAP);
-            self.deliver(Chunk::Data(GAP.to_vec()));
+            let mut gap = GAP.to_vec();
+            if let Some(modes) = modes {
+                modes.restore_after_gap(&mut gap);
+            }
+            self.backlog.append(&gap);
+            self.deliver(Chunk::Data(gap));
         }
         let fresh = &data[self.received.saturating_sub(offset) as usize..];
-        append_backlog(&mut self.backlog, fresh);
+        self.backlog.append(fresh);
         self.received = end;
         self.deliver(Chunk::Data(fresh.to_vec()));
     }
@@ -498,7 +502,7 @@ impl Terminal {
             },
             host: Arc::clone(host),
             output: Mutex::new(Output {
-                backlog: survivor.backlog,
+                backlog: Backlog { modes: survivor.modes, data: survivor.backlog },
                 received,
                 sink: None,
                 exited: false,
@@ -523,7 +527,9 @@ impl Terminal {
     /// Catch up with the host's word on it after a reconnect: the output and
     /// log entries it missed. Returns whether anything shown changed.
     fn catch_up(&self, survivor: &Survivor) -> bool {
-        self.output.lock().unwrap().receive(survivor.offset, &survivor.backlog);
+        self.output.lock().unwrap().receive(
+            survivor.offset, &survivor.backlog, Some(survivor.modes),
+        );
         let mut changed = false;
         for entry in &survivor.entries {
             changed |= self.apply(entry);
@@ -592,7 +598,8 @@ impl Terminal {
             if self.pending.load(Ordering::SeqCst) {
                 self.shared_open.store(true, Ordering::SeqCst);
             }
-            let alive = output.backlog.is_empty() || sink(Chunk::Data(output.backlog.clone()));
+            let replay = output.backlog.replay();
+            let alive = replay.is_empty() || sink(Chunk::Data(replay));
             output.sink = alive.then_some(sink);
         }
         *self.size.lock().unwrap() = Some(size);
@@ -639,7 +646,7 @@ impl Inner {
         match event {
             pty::Event::Output { id, offset, data } => {
                 if let Some(term) = self.find(&id) {
-                    term.output.lock().unwrap().receive(offset, &data);
+                    term.output.lock().unwrap().receive(offset, &data, None);
                 }
             }
             pty::Event::Entry { id, entry } => {
@@ -775,7 +782,7 @@ impl Inner {
                 Some(exit) => {
                     // What it printed last, while no one was listening.
                     if let Some(term) = self.find(&id) {
-                        term.output.lock().unwrap().receive(exit.offset, &exit.tail);
+                        term.output.lock().unwrap().receive(exit.offset, &exit.tail, None);
                     }
                     Chunk::Exit(exit.code)
                 }
@@ -961,7 +968,7 @@ impl Terminals {
             },
             host: Arc::clone(&self.inner.host),
             output: Mutex::new(Output {
-                backlog: Vec::new(),
+                backlog: Backlog::default(),
                 received: 0,
                 sink: Some(sink),
                 exited: false,
@@ -1196,7 +1203,7 @@ impl Terminals {
             .all()
             .iter()
             .map(|term| {
-                let backlog = term.output.lock().unwrap().backlog.clone();
+                let backlog = term.output.lock().unwrap().backlog.replay();
                 let size = *term.size.lock().unwrap();
                 (term.info.path.clone(), backlog, size)
             })
@@ -1374,6 +1381,27 @@ pub(crate) mod tests {
         // A workspace, as far as `outlived` can tell.
         std::fs::create_dir_all(dir.join(".git")).unwrap();
         dir.canonicalize().unwrap()
+    }
+
+    #[test]
+    fn only_a_gap_in_the_stream_needs_the_relays_scroll_modes() {
+        let (tx, rx) = sink();
+        let mut output = Output {
+            backlog: Backlog::default(),
+            received: 10,
+            sink: Some(tx),
+            exited: false,
+        };
+        let mut relay = Backlog::default();
+        relay.append(b"\x1b[?1049h\n");
+        relay.append(&vec![b'x'; pty::BACKLOG - 1]);
+        output.receive(8, b"abcd", Some(relay.modes));
+        assert_eq!(rx.recv().unwrap(), Chunk::Data(b"cd".to_vec()));
+        output.receive(50, b"next", Some(relay.modes));
+        let replay = read_until(&rx, "next");
+        assert!(replay.contains("Some output was lost"));
+        assert!(replay.ends_with("\x1b[?1049hnext"));
+        assert_eq!(output.received, 54);
     }
 
     #[test]
